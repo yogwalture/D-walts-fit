@@ -207,9 +207,17 @@ export async function withTenant<T>(
 
   return client.$transaction(
     async (tx) => {
-      await tx.$executeRaw`SELECT set_config('app.current_org_id', ${ctx.organizationId}::text, true)`;
-      await tx.$executeRaw`SELECT set_config('app.current_user_id', ${ctx.userId ?? ''}::text, true)`;
-      await tx.$executeRaw`SELECT set_config('app.is_platform', ${ctx.isPlatform ? 'on' : 'off'}::text, true)`;
+      // One statement, not three. Each $executeRaw is a network round trip,
+      // and against a managed database a round trip is the whole cost of a
+      // simple query -- measured at ~270 ms from the host to Neon. Three
+      // settings sent separately cost half a second before the handler has
+      // read anything. set_config returns a value, so they compose into a
+      // single SELECT with identical semantics: still transaction-local
+      // (the `true`), still rolled back with the transaction.
+      await tx.$executeRaw`SELECT
+        set_config('app.current_org_id', ${ctx.organizationId}::text, true),
+        set_config('app.current_user_id', ${ctx.userId ?? ''}::text, true),
+        set_config('app.is_platform', ${ctx.isPlatform ? 'on' : 'off'}::text, true)`;
       return fn(tx as never);
     },
     {
@@ -317,8 +325,9 @@ export async function withPlatform<T>(
   const client = basePrisma.$extends(platformExtension());
 
   return client.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.current_user_id', ${userId}::text, true)`;
-    await tx.$executeRaw`SELECT set_config('app.is_platform', 'on', true)`;
+    await tx.$executeRaw`SELECT
+      set_config('app.current_user_id', ${userId}::text, true),
+      set_config('app.is_platform', 'on', true)`;
     return fn(tx as never);
   });
 }
@@ -343,8 +352,9 @@ export async function withActor<T>(
   if (!userId) throw new MissingTenantContextError('<actor>', 'withActor');
 
   return basePrisma.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT set_config('app.current_user_id', ${userId}::text, true)`;
-    await tx.$executeRaw`SELECT set_config('app.is_platform', 'off', true)`;
+    await tx.$executeRaw`SELECT
+      set_config('app.current_user_id', ${userId}::text, true),
+      set_config('app.is_platform', 'off', true)`;
     return fn(tx as never);
   });
 }
