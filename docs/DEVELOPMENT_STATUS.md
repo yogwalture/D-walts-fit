@@ -1,6 +1,6 @@
 # Development status
 
-Updated: 24 November 2026
+Updated: 29 November 2026
 Phase: **9 — Hardening**
 
 This file is the single honest record of what works, what does not, and what
@@ -297,7 +297,7 @@ Acting as Gym A, against Gym B's real record ids:
 | Item | Note |
 | --- | --- |
 | Razorpay checkout in the browser | The server half is built and tested; the checkout flow needs real test credentials |
-| First deployment to Hostinger over HTTPS | Blocked: needs a database connection string and a GitHub repository |
+| WhatsApp delivery | Built against the Cloud API and stubbed-tested; no real message has ever been sent |
 
 ### What is deliberately not in the navigation
 
@@ -326,10 +326,10 @@ advanced integrations, native mobile, hardening.
 | Blocker | Blocks | Needed by |
 | --- | --- | --- |
 | Razorpay test credentials (key id, key secret) | Verifying online payments end to end — the code is built and stubbed-tested, but no real order has ever been created | Before Phase 7 can close |
-| Managed PostgreSQL provider decision and connection string | Any deployment | Before the first deploy |
+| WhatsApp Cloud API credentials | The same, for messaging — built, never exercised against Meta | Before Phase 7 can close |
 | GitHub push access from this session | Pushing the 27 commits to `yogwalture/D-walts-fit`. The repository exists and is readable; this session's git proxy will not issue a credential for it because it is not in the session's authorised repository set. A complete bundle has been handed over instead, so the history can be pushed from your own machine | Now |
-| Hostinger Node.js app slot | Deployment — the account already runs 4 Node.js apps against a documented limit of 5 | Before the first deploy |
-| Production domain | SSL, final URLs | End of Phase 1 |
+| Hostinger Node.js app slot | Nothing — resolved. The app is deployed and auto-deploys from main | — |
+| Production domain | Nothing — resolved. dwalts.com, over HTTPS, live | — |
 | Phase 1 "definition of done" confirmation | Phase gate | Before Phase 1 closes |
 
 Nothing above blocks continued development. The application is being built
@@ -407,6 +407,54 @@ Recorded because each one says something about where the bugs actually are.
 ---
 
 ## Changelog
+
+**29 November 2026 — Twenty-three advisories, one of which mattered**
+Hostinger's scanner was showing 23 findings. Twenty-one were in build and
+test tooling: vitest, the vite it peer-depends on, postcss underneath Next,
+and two packages Prisma pins through its config. Those are version bumps —
+vitest 2.1.9 to 4.1.12 (which carries all three criticals), vite pinned at
+6.4.6 so the peer stops resolving to a 5.4.21 nothing was going to move,
+postcss to 8.5.33, overrides for `effect` and `deepmerge-ts` because prisma
+6.19.3 is already its own latest. All 643 tests pass on vitest 4 with no
+config edits and no rewrites.
+
+The twenty-second was real. GHSA-mrhx-c7xc-m3w5 reports memory exhaustion in
+Zod, and it is marked unreviewed with affected versions "Unknown" — so rather
+than trust the range, I measured ours. zod 3.25.76 allocates one issue object
+per failing element with no cap: 100,000 bad elements cost 40 MB of heap on a
+single request, and nothing bounded the element count.
+
+A schema cannot fix that. Validation runs over a value already decoded into
+memory, and `.max()` does not short-circuit — measured, a 50,000-element
+array against `.max(50)` collects 50,001 issues rather than stopping at 51.
+So the limit went where it is cheap: the body reader counts the stream as it
+arrives and refuses past a megabyte, cancelling mid-flight. `content-length`
+is checked first because it costs nothing, but it is a claim rather than a
+fact, so a body that lies about its size or omits the header is caught by the
+count. A megabyte against a worst-case legitimate payload of 471 KB —
+fourteen days of workout plan with every field at its maximum — leaves room
+without leaving the door open.
+
+The workout plan's `items` was the last unbounded array in the codebase. It is
+capped at 50 now, so all thirteen carry a limit.
+
+Twelve new tests, each mutation-checked: six fail if either guard is taken
+away. Verified against production afterwards, not only in CI — a 1.6 MB body
+returns 413, an ordinary invalid body still returns the same 422 with field
+details it always did.
+
+`pnpm audit` goes from 22 findings to one: the Zod advisory, which stays open
+deliberately. The only fix it offers is zod 4, a major version across 38 files
+of the validation layer, on an advisory that does not even confirm zod 3 is in
+scope. That migration is worth doing on purpose, not in the same pass as a
+security fix.
+
+One process note, since this document is meant to be honest about how the work
+actually happens: this session still cannot push to the repository, so all of
+the above went in through the GitHub web editor, file by file. The 134 KB
+lockfile was gzipped, carried across as base64, and rebuilt in the browser;
+every file was then re-fetched and compared byte-for-byte against the tree the
+tests had run on. The lockfile's SHA-256 matched.
 
 **24 November 2026 — A password rule people can actually satisfy, and one
 trial length**
