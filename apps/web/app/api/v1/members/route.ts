@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 import { createMemberInput, memberListQuery } from '@gym/contracts';
-import { createMember, listMembers } from '@gym/core';
+import {
+  createMember,
+  listMembers,
+  quotePlan,
+  sellMembership,
+  requirePermission,
+} from '@gym/core';
 import { route, paged } from '@/lib/handler';
 import { tenantOf } from '@/lib/tenant';
 
@@ -37,6 +43,20 @@ export const GET = route(
 export const POST = route(
   { permission: 'members.member.create', schema: createMemberInput },
   async ({ input, actor, ipAddress, userAgent }) => {
+    // Checked before the member is written. The plan has to exist, the
+    // coupon has to be valid, and the person has to be allowed to sell --
+    // and all three are cheaper to find out now than after reception has
+    // registered somebody who then has no membership.
+    if (input.membership) {
+      requirePermission(actor.permissions, 'memberships.subscription.create');
+      await quotePlan(tenantOf(actor), {
+        planId: input.membership.planId,
+        discountCode: input.membership.discountCode,
+        overridePrice: input.membership.overridePrice,
+        startDate: input.membership.startDate,
+      });
+    }
+
     const member = await createMember(
       tenantOf(actor),
       actor.permissions,
@@ -68,6 +88,42 @@ export const POST = route(
       },
       { ipAddress, userAgent },
     );
-    return NextResponse.json({ data: member }, { status: 201 });
+    if (!input.membership) {
+      return NextResponse.json({ data: member }, { status: 201 });
+    }
+
+    // The quote above already refused a bad plan or coupon, so what is left
+    // is the sale itself. If it still fails, the member exists and the
+    // membership does not -- say so plainly and hand back the id, because
+    // the desk needs to finish the sale, not retype the person.
+    try {
+      const sale = await sellMembership(
+        tenantOf(actor),
+        actor.permissions,
+        {
+          memberId: member.id,
+          planId: input.membership.planId,
+          startDate: input.membership.startDate,
+          branchId: input.branchId,
+          discountCode: input.membership.discountCode,
+          overridePrice: input.membership.overridePrice,
+          payment: input.membership.payment,
+        },
+        { ipAddress, userAgent },
+      );
+      return NextResponse.json({ data: { ...member, membership: sale } }, { status: 201 });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : 'The membership could not be sold.';
+      return NextResponse.json(
+        {
+          data: member,
+          warning: {
+            code: 'MEMBERSHIP_NOT_SOLD',
+            message: `${input.firstName} is registered, but the membership was not sold: ${reason}`,
+          },
+        },
+        { status: 201 },
+      );
+    }
   },
 );
