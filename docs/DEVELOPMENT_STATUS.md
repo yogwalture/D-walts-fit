@@ -1,6 +1,6 @@
 # Development status
 
-Updated: 6 December 2026
+Updated: 7 December 2026
 Phase: **9 — Hardening**
 
 This file is the single honest record of what works, what does not, and what
@@ -410,6 +410,30 @@ Recorded because each one says something about where the bugs actually are.
 ---
 
 ## Changelog
+
+**7 December 2026 — The app could not be installed, and nothing said so**
+The member app has been a progressive web app since it was built: a
+manifest, a service worker that caches the shell for a basement gym with no
+signal, an offline page. The manifest listed three icons. None of the three
+files existed.
+
+Nothing failed. The manifest served, the service worker registered, every
+page rendered — and Android quietly never offered to install it, because a
+missing 192px icon makes a web app uninstallable and Chrome does not say
+so anywhere a person would look. iPhone, which ignores the manifest and
+reads `apple-touch-icon` from the markup, found nothing there either and
+put a screenshot of the page on the home screen.
+
+Three icons now exist — 192, 512 and a maskable 512 whose artwork stays
+inside the middle 60% so Android's circular crop does not cut it — and the
+layout declares the Apple touch icon. `tests/integration/install-manifest.test.ts`
+checks that every icon the manifest promises is on disk at the size it
+claims, that the shortcuts point at pages that exist, and that the Apple
+icon names a real file, because this is a failure mode with no symptom.
+
+Install address for members: **dwalts.com/my**. The app's installed name
+comes from `NEXT_PUBLIC_APP_NAME`, which is unset in production, so it
+currently reads "Gym Cloud" on the home screen.
 
 **6 December 2026 — Eight round trips to find out who is asking**
 The dashboard fix went live and the application still lagged, because the
