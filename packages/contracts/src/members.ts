@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { email, isoDate, money, pageQuery, phone, uuid } from './common';
+import { paymentMethod } from './memberships';
 
 /**
  * Members.
@@ -20,6 +21,20 @@ export const bloodGroup = z.enum(['A_POS', 'A_NEG', 'B_POS', 'B_NEG', 'O_POS', '
  * unknown key, and TypeScript could not see it because every one of these is
  * optional. Flat is harder to get wrong.
  */
+/**
+ * Money taken at the desk when the membership is sold with the registration.
+ * Mirrors the sale's own payment shape -- the same fields reach the same
+ * service, so they are described the same way.
+ */
+export const memberSalePayment = z.object({
+  amount: money,
+  /** The canonical list, not a copy: a copy is how an enum drifts from the
+   *  schema and a real payment method stops being accepted at the desk. */
+  method: paymentMethod,
+  referenceNumber: z.string().trim().max(60).optional(),
+  receivedAt: isoDate.optional(),
+});
+
 export const createMemberInput = z.object({
   firstName: z.string().trim().min(1, 'Enter a first name').max(80),
   lastName: z.string().trim().max(80).optional(),
@@ -57,10 +72,35 @@ export const createMemberInput = z.object({
    * rather than an escape hatch.
    */
   allowDuplicate: z.boolean().default(false),
+
+  /**
+   * Sell a membership in the same breath as registering the member.
+   *
+   * Optional, because the desk sometimes takes details first and the money
+   * later. When it is present the plan and any coupon are checked BEFORE
+   * the member is written, so a mistyped code comes back as an error to
+   * correct rather than leaving somebody registered with no membership and
+   * a form to type out again.
+   */
+  membership: z
+    .object({
+      planId: uuid,
+      startDate: isoDate.optional(),
+      /** A configured coupon. Mutually exclusive with overridePrice. */
+      discountCode: z.string().trim().max(40).optional(),
+      /** A negotiated price, for the cases a coupon cannot express. */
+      overridePrice: money.optional(),
+      payment: memberSalePayment.optional(),
+    })
+    .refine((m) => !(m.discountCode && m.overridePrice), {
+      message: 'Use a discount code or a negotiated price, not both.',
+      path: ['discountCode'],
+    })
+    .optional(),
 });
 
 export const updateMemberInput = createMemberInput
-  .omit({ allowDuplicate: true })
+  .omit({ allowDuplicate: true, membership: true })
   .partial()
   .extend({
     status: z.enum(['ACTIVE', 'INACTIVE', 'SUSPENDED']).optional(),
