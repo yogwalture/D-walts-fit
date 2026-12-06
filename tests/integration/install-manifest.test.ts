@@ -1,0 +1,99 @@
+/**
+ * The install manifest promises files that have to be there.
+ *
+ * The manifest has listed three icons since the member app was built and
+ * none of the three existed. Nothing failed: the manifest served happily,
+ * the service worker registered, every page rendered — and Android quietly
+ * never offered to install the app, because a missing 192px icon makes a
+ * web app uninstallable and Chrome says nothing about it. iPhone put a
+ * screenshot of the page on the home screen instead of an icon.
+ *
+ * A promise in a manifest is only as good as the file behind it, and the
+ * only way that goes wrong is silently. So it is checked here.
+ */
+
+import { describe, expect, it } from 'vitest';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { GET as manifestRoute } from '../../apps/web/app/manifest.webmanifest/route';
+
+const PUBLIC_DIR = join(process.cwd(), 'apps/web/public');
+const LAYOUT = join(process.cwd(), 'apps/web/app/layout.tsx');
+
+/** A PNG's real dimensions, from the IHDR chunk rather than its filename. */
+function pngSize(path: string): { width: number; height: number } {
+  const buffer = readFileSync(path);
+  expect(buffer.subarray(1, 4).toString('ascii'), `${path} is a PNG`).toBe('PNG');
+  return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+}
+
+describe('the install manifest', () => {
+  it('serves as a manifest, not as plain JSON', async () => {
+    const response = await manifestRoute();
+    expect(response.headers.get('content-type')).toContain('application/manifest+json');
+  });
+
+  it('carries what makes an app installable at all', async () => {
+    const manifest = await (await manifestRoute()).json();
+
+    expect(manifest.name).toBeTruthy();
+    expect(manifest.short_name).toBeTruthy();
+    expect(manifest.start_url).toBe('/my');
+    expect(manifest.display).toBe('standalone');
+    expect(manifest.icons.length).toBeGreaterThan(0);
+  });
+
+  it('promises no icon that is not on disk, at the size it claims', async () => {
+    const manifest = await (await manifestRoute()).json();
+
+    for (const icon of manifest.icons as Array<{ src: string; sizes: string }>) {
+      const path = join(PUBLIC_DIR, icon.src.replace(/^\//, ''));
+      expect(existsSync(path), `${icon.src} is listed in the manifest but not in public/`).toBe(
+        true,
+      );
+
+      const [declared] = icon.sizes.split('x').map(Number);
+      const actual = pngSize(path);
+      expect(actual.width, `${icon.src} should be ${icon.sizes}`).toBe(declared);
+      expect(actual.height, `${icon.src} should be square`).toBe(actual.width);
+    }
+  });
+
+  it('includes the 192px icon Android requires before it will offer to install', async () => {
+    const manifest = await (await manifestRoute()).json();
+    const any = (manifest.icons as Array<{ sizes: string; purpose?: string }>).filter(
+      (icon) => icon.purpose !== 'maskable',
+    );
+    expect(any.some((icon) => icon.sizes === '192x192')).toBe(true);
+    expect(any.some((icon) => Number(icon.sizes.split('x')[0]) >= 512)).toBe(true);
+  });
+
+  it('offers a maskable icon, so Android does not letterbox it in a white circle', async () => {
+    const manifest = await (await manifestRoute()).json();
+    expect(
+      (manifest.icons as Array<{ purpose?: string }>).some((i) => i.purpose === 'maskable'),
+    ).toBe(true);
+  });
+
+  it('tells iPhone where the icon is, which it reads from the markup and not the manifest', () => {
+    const layout = readFileSync(LAYOUT, 'utf8');
+    expect(layout).toContain('apple');
+    const apple = layout.slice(layout.indexOf('apple:'), layout.indexOf('apple:') + 200);
+    const named = apple.match(/\/icon-\d+\.png/)?.[0];
+    expect(named, 'the apple touch icon should name a real file').toBeTruthy();
+    expect(existsSync(join(PUBLIC_DIR, named!.replace(/^\//, '')))).toBe(true);
+  });
+
+  it('points every shortcut at a page the member app actually has', async () => {
+    const manifest = await (await manifestRoute()).json();
+    const pages = join(process.cwd(), 'apps/web/app/(member)');
+
+    for (const shortcut of (manifest.shortcuts ?? []) as Array<{ url: string }>) {
+      // /my -> (member)/my/page.tsx, /my/classes -> (member)/my/classes/page.tsx
+      const route = join(pages, shortcut.url.replace(/^\//, ''), 'page.tsx');
+      expect(existsSync(route), `${shortcut.url} is a shortcut to a page that does not exist`).toBe(
+        true,
+      );
+    }
+  });
+});
