@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { GET as manifestRoute } from '../../apps/web/app/manifest.webmanifest/route';
 
 const PUBLIC_DIR = join(process.cwd(), 'apps/web/public');
-const LAYOUT = join(process.cwd(), 'apps/web/app/layout.tsx');
+const APP_DIR = join(process.cwd(), 'apps/web/app');
 
 /** A PNG's real dimensions, from the IHDR chunk rather than its filename. */
 function pngSize(path: string): { width: number; height: number } {
@@ -75,13 +75,32 @@ describe('the install manifest', () => {
     ).toBe(true);
   });
 
-  it('tells iPhone where the icon is, which it reads from the markup and not the manifest', () => {
-    const layout = readFileSync(LAYOUT, 'utf8');
-    expect(layout).toContain('apple');
-    const apple = layout.slice(layout.indexOf('apple:'), layout.indexOf('apple:') + 200);
-    const named = apple.match(/\/icon-\d+\.png/)?.[0];
-    expect(named, 'the apple touch icon should name a real file').toBeTruthy();
-    expect(existsSync(join(PUBLIC_DIR, named!.replace(/^\//, '')))).toBe(true);
+  /**
+   * iPhone reads `apple-touch-icon` from the markup and ignores the
+   * manifest, so it needs its own file. It is declared by convention --
+   * `app/apple-icon.png`, which Next turns into the link tag -- and NOT by
+   * an `icons` block in the root layout's metadata.
+   *
+   * That distinction was bought the hard way. The metadata object builds
+   * clean, passes every test, and serves fine from a production build on a
+   * laptop; on the host this application actually runs on it threw
+   * `Expected workUnitAsyncStorage to have a store` on every dynamically
+   * rendered page and took sign-in down with it. The convention is the
+   * same mechanism `app/icon.svg` has used since Phase 1 without trouble.
+   */
+  it('gives iPhone its own icon, by the convention and not by the metadata object', () => {
+    const apple = join(APP_DIR, 'apple-icon.png');
+    expect(existsSync(apple), 'apps/web/app/apple-icon.png should exist').toBe(true);
+
+    const size = pngSize(apple);
+    expect(size.width, 'the Apple touch icon is 180x180').toBe(180);
+    expect(size.height).toBe(180);
+
+    const layout = readFileSync(join(APP_DIR, 'layout.tsx'), 'utf8');
+    expect(
+      /icons\s*:/.test(layout),
+      'the root layout must not declare metadata.icons -- it 500s this host',
+    ).toBe(false);
   });
 
   it('points every shortcut at a page the member app actually has', async () => {
