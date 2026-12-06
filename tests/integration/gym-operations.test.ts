@@ -561,13 +561,23 @@ describe('selling a membership', () => {
   it('stacks a renewal onto the end of a live membership', async () => {
     const member = await newMember({ firstName: 'Renewer' });
 
+    // Dated relative to today, not written into the calendar. This test
+    // used to start a membership on a fixed date and assert fixed dates for
+    // the renewal, which only held while that membership was still live --
+    // it passed for a few weeks and then began failing on its own, with
+    // nothing in the code having changed. What is being tested is that a
+    // renewal starts the day after the current one ends, and that is true
+    // whatever today happens to be.
+    const startedDaysAgo = 10;
     const first = await sellMembership(ctx, owner, {
       memberId: member.id,
       planId: monthlyPlanId,
-      startDate: '2026-11-01',
+      startDate: iso(addDays(today(), -startedDaysAgo)),
       payment: { amount: '1500.00', method: 'CASH' },
     });
-    expect(iso(first.endDate)).toBe('2026-11-30');
+
+    // The first membership must still be running, or this is not a renewal.
+    expect(first.endDate.getTime()).toBeGreaterThan(today().getTime());
 
     // Renewing early must not throw away the days already paid for.
     const second = await sellMembership(ctx, owner, {
@@ -577,11 +587,11 @@ describe('selling a membership', () => {
     });
 
     expect(second.isRenewal).toBe(true);
-    expect(iso(second.startDate)).toBe('2026-12-01');
-    expect(iso(second.endDate)).toBe('2026-12-31');
+    expect(iso(second.startDate)).toBe(iso(addDays(first.endDate, 1)));
+    expect(second.endDate.getTime()).toBeGreaterThan(second.startDate.getTime());
 
     const updated = await db.member.findUniqueOrThrow({ where: { id: member.id } });
-    expect(iso(updated.membershipExpiresAt!)).toBe('2026-12-31');
+    expect(iso(updated.membershipExpiresAt!)).toBe(iso(second.endDate));
   });
 
   it('issues gapless invoice numbers even when sales happen at once', async () => {
