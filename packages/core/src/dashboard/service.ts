@@ -132,8 +132,80 @@ export interface DashboardSummary {
   };
   leads: { open: number; newInRange: number; convertedInRange: number; conversionRate: number };
   retention: { renewalRate: number; renewedInRange: number; dueInRange: number };
+  /**
+   * The same length of time immediately before the chosen range.
+   *
+   * Counted in the same statement, so a trend arrow costs nothing extra. A
+   * figure on its own tells an owner very little: ₹84,000 collected is good
+   * news or bad news depending entirely on what the month before did.
+   */
+  previous: {
+    label: string;
+    collected: string;
+    expenses: string;
+    attendance: number;
+    newMembers: number;
+  };
 }
 
+/**
+ * Percentage change, or null when there is nothing to compare against.
+ *
+ * Null rather than 0 or Infinity: going from no collection at all to
+ * ₹40,000 is not "up 100%", it is the first money through the door, and a
+ * dashboard that claims a percentage there is inventing precision.
+ */
+export function changePercent(current: number, previous: number): number | null {
+  if (!Number.isFinite(current) || !Number.isFinite(previous)) return null;
+  if (previous === 0) return null;
+  return Math.round(((current - previous) / Math.abs(previous)) * 100);
+}
+
+/** A row of the one statement the summary runs. Every column arrives as text. */
+interface SummaryRow {
+  total: string;
+  active: string;
+  expired: string;
+  expiring_soon: string;
+  new_in_range: string;
+  inactive30: string;
+  attendance_today: string;
+  attendance_in_range: string;
+  collected: string;
+  outstanding: string;
+  expenses: string;
+  open_leads: string;
+  new_leads: string;
+  converted_leads: string;
+  renewals: string;
+  due_for_renewal: string;
+  prev_collected: string;
+  prev_expenses: string;
+  prev_attendance: string;
+  prev_new_members: string;
+}
+
+const isoDay = (day: Date): string => day.toISOString().slice(0, 10);
+
+/**
+ * Every figure on the dashboard, in ONE round trip.
+ *
+ * This was sixteen separate counts in a `Promise.all`, which reads as
+ * concurrent and is not: a transaction is pinned to one connection and the
+ * query engine sends statements down it in turn. Sixteen round trips against
+ * a database in another country, at the ~290 ms this host measures to Neon
+ * Singapore, is roughly four and a half seconds of waiting before the page
+ * renders -- and the gym owner who reported "the application is too slow"
+ * was looking at exactly this page.
+ *
+ * Scalar subqueries in a single SELECT do the same work with the same
+ * indexes and one trip. The database does no less; the network does fifteen
+ * times less.
+ *
+ * Tenant scope comes from row-level security, which reads the context
+ * `withTenant` has already set -- the same way the chart queries below have
+ * always worked. The isolation tests cover it.
+ */
 export async function getDashboardSummary(
   ctx: DashboardContext,
   permissions: ResolvedPermissions,
@@ -143,153 +215,193 @@ export async function getDashboardSummary(
 
   const range = resolveRange(options.range ?? 'last30', { from: options.from, to: options.to });
   const todayLocal = businessDay();
-  // Timestamps are compared against the real instants the business days
-  // cover; date-only columns keep using the dates themselves.
-  const rangeEnd = range.toInstant;
-  const branchWhere = options.branchId ? { branchId: options.branchId } : {};
+
+  const days = Math.max(
+    1,
+    Math.round((range.to.getTime() - range.from.getTime()) / 86_400_000) + 1,
+  );
+
+  // The window of equal length ending the day before this one starts.
+  const previousTo = addDays(range.from, -1);
+  const previousFrom = addDays(range.from, -days);
+  const previousFromInstant = new Date(range.fromInstant.getTime() - days * 86_400_000);
+
+  // Date-only columns take dates; timestamp columns take the real instants
+  // the business days cover. Mixing the two put a payment taken after
+  // midnight IST into the wrong day, so they stay separate here too.
+  const today = isoDay(todayLocal);
+  const in7Days = isoDay(addDays(todayLocal, 7));
+  const from = isoDay(range.from);
+  const to = isoDay(range.to);
+  const prevFrom = isoDay(previousFrom);
+  const prevTo = isoDay(previousTo);
+  const quietSince = addDays(todayLocal, -30);
+  const branchId = options.branchId ?? null;
 
   return withTenant(ctx, async (tx) => {
-    const [
-      total,
-      active,
-      expired,
-      expiringSoon,
-      newInRange,
-      inactive30,
-      attendanceToday,
-      attendanceInRange,
-      collected,
-      outstanding,
-      expenses,
-      openLeads,
-      newLeads,
-      convertedLeads,
-      renewals,
-      dueForRenewal,
-    ] = await Promise.all([
-      tx.member.count({ where: { deletedAt: null, ...branchWhere } }),
-      tx.member.count({
-        where: {
-          deletedAt: null,
-          status: 'ACTIVE',
-          membershipExpiresAt: { gte: todayLocal },
-          ...branchWhere,
-        },
-      }),
-      tx.member.count({
-        where: { deletedAt: null, membershipExpiresAt: { lt: todayLocal }, ...branchWhere },
-      }),
-      tx.member.count({
-        where: {
-          deletedAt: null,
-          status: 'ACTIVE',
-          membershipExpiresAt: { gte: todayLocal, lte: addDays(todayLocal, 7) },
-          ...branchWhere,
-        },
-      }),
-      tx.member.count({
-        where: {
-          deletedAt: null,
-          joiningDate: { gte: range.from, lte: range.to },
-          ...branchWhere,
-        },
-      }),
-      tx.member.count({
-        where: {
-          deletedAt: null,
-          status: 'ACTIVE',
-          OR: [{ lastVisitAt: null }, { lastVisitAt: { lt: addDays(todayLocal, -30) } }],
-          ...branchWhere,
-        },
-      }),
-      tx.attendance.count({ where: { attendanceDate: todayLocal, ...branchWhere } }),
-      tx.attendance.count({
-        where: { attendanceDate: { gte: range.from, lte: range.to }, ...branchWhere },
-      }),
-      tx.payment.aggregate({
-        where: {
-          status: 'CAPTURED',
-          receivedAt: { gte: range.fromInstant, lt: rangeEnd },
-          ...branchWhere,
-        },
-        _sum: { amount: true },
-      }),
-      tx.member.aggregate({
-        where: { deletedAt: null, ...branchWhere },
-        _sum: { outstandingAmount: true },
-      }),
-      tx.expense.aggregate({
-        where: {
-          deletedAt: null,
-          expenseDate: { gte: range.from, lte: range.to },
-          ...branchWhere,
-        },
-        _sum: { totalAmount: true },
-      }),
-      tx.lead.count({
-        where: { deletedAt: null, status: { notIn: ['CONVERTED', 'LOST'] }, ...branchWhere },
-      }),
-      tx.lead.count({
-        where: {
-          deletedAt: null,
-          createdAt: { gte: range.fromInstant, lt: rangeEnd },
-          ...branchWhere,
-        },
-      }),
-      tx.lead.count({
-        where: {
-          deletedAt: null,
-          status: 'CONVERTED',
-          convertedAt: { gte: range.fromInstant, lt: rangeEnd },
-          ...branchWhere,
-        },
-      }),
-      tx.subscriptionEvent.count({
-        where: { eventType: 'RENEWED', createdAt: { gte: range.fromInstant, lt: rangeEnd } },
-      }),
-      tx.subscription.count({
-        where: {
-          deletedAt: null,
-          endDate: { gte: range.from, lte: range.to },
-          ...branchWhere,
-        },
-      }),
-    ]);
+    const [row] = await tx.$queryRaw<SummaryRow[]>`
+      SELECT
+        (SELECT COUNT(*) FROM members m
+          WHERE m."deletedAt" IS NULL
+            AND (${branchId}::uuid IS NULL OR m."branchId" = ${branchId}::uuid)
+        )::text AS total,
 
-    const collectedPaise = toPaise((collected._sum.amount ?? 0).toString());
-    const expensesPaise = toPaise((expenses._sum.totalAmount ?? 0).toString());
-    const days = Math.max(
-      1,
-      Math.round((range.to.getTime() - range.from.getTime()) / 86_400_000) + 1,
-    );
+        (SELECT COUNT(*) FROM members m
+          WHERE m."deletedAt" IS NULL
+            AND m."status" = 'ACTIVE'
+            AND m."membershipExpiresAt" >= ${today}::date
+            AND (${branchId}::uuid IS NULL OR m."branchId" = ${branchId}::uuid)
+        )::text AS active,
+
+        (SELECT COUNT(*) FROM members m
+          WHERE m."deletedAt" IS NULL
+            AND m."membershipExpiresAt" < ${today}::date
+            AND (${branchId}::uuid IS NULL OR m."branchId" = ${branchId}::uuid)
+        )::text AS expired,
+
+        (SELECT COUNT(*) FROM members m
+          WHERE m."deletedAt" IS NULL
+            AND m."status" = 'ACTIVE'
+            AND m."membershipExpiresAt" BETWEEN ${today}::date AND ${in7Days}::date
+            AND (${branchId}::uuid IS NULL OR m."branchId" = ${branchId}::uuid)
+        )::text AS expiring_soon,
+
+        (SELECT COUNT(*) FROM members m
+          WHERE m."deletedAt" IS NULL
+            AND m."joiningDate" BETWEEN ${from}::date AND ${to}::date
+            AND (${branchId}::uuid IS NULL OR m."branchId" = ${branchId}::uuid)
+        )::text AS new_in_range,
+
+        (SELECT COUNT(*) FROM members m
+          WHERE m."deletedAt" IS NULL
+            AND m."status" = 'ACTIVE'
+            AND (m."lastVisitAt" IS NULL OR m."lastVisitAt" < ${quietSince})
+            AND (${branchId}::uuid IS NULL OR m."branchId" = ${branchId}::uuid)
+        )::text AS inactive30,
+
+        (SELECT COUNT(*) FROM attendance a
+          WHERE a."attendanceDate" = ${today}::date
+            AND (${branchId}::uuid IS NULL OR a."branchId" = ${branchId}::uuid)
+        )::text AS attendance_today,
+
+        (SELECT COUNT(*) FROM attendance a
+          WHERE a."attendanceDate" BETWEEN ${from}::date AND ${to}::date
+            AND (${branchId}::uuid IS NULL OR a."branchId" = ${branchId}::uuid)
+        )::text AS attendance_in_range,
+
+        (SELECT COALESCE(SUM(p."amount"), 0) FROM payments p
+          WHERE p."status" = 'CAPTURED'
+            AND p."receivedAt" >= ${range.fromInstant}
+            AND p."receivedAt" < ${range.toInstant}
+            AND (${branchId}::uuid IS NULL OR p."branchId" = ${branchId}::uuid)
+        )::text AS collected,
+
+        (SELECT COALESCE(SUM(m."outstandingAmount"), 0) FROM members m
+          WHERE m."deletedAt" IS NULL
+            AND (${branchId}::uuid IS NULL OR m."branchId" = ${branchId}::uuid)
+        )::text AS outstanding,
+
+        (SELECT COALESCE(SUM(e."totalAmount"), 0) FROM expenses e
+          WHERE e."deletedAt" IS NULL
+            AND e."expenseDate" BETWEEN ${from}::date AND ${to}::date
+            AND (${branchId}::uuid IS NULL OR e."branchId" = ${branchId}::uuid)
+        )::text AS expenses,
+
+        (SELECT COUNT(*) FROM leads l
+          WHERE l."deletedAt" IS NULL
+            AND l."status" NOT IN ('CONVERTED', 'LOST')
+            AND (${branchId}::uuid IS NULL OR l."branchId" = ${branchId}::uuid)
+        )::text AS open_leads,
+
+        (SELECT COUNT(*) FROM leads l
+          WHERE l."deletedAt" IS NULL
+            AND l."createdAt" >= ${range.fromInstant}
+            AND l."createdAt" < ${range.toInstant}
+            AND (${branchId}::uuid IS NULL OR l."branchId" = ${branchId}::uuid)
+        )::text AS new_leads,
+
+        (SELECT COUNT(*) FROM leads l
+          WHERE l."deletedAt" IS NULL
+            AND l."status" = 'CONVERTED'
+            AND l."convertedAt" >= ${range.fromInstant}
+            AND l."convertedAt" < ${range.toInstant}
+            AND (${branchId}::uuid IS NULL OR l."branchId" = ${branchId}::uuid)
+        )::text AS converted_leads,
+
+        (SELECT COUNT(*) FROM subscription_events se
+          WHERE se."eventType" = 'RENEWED'
+            AND se."createdAt" >= ${range.fromInstant}
+            AND se."createdAt" < ${range.toInstant}
+        )::text AS renewals,
+
+        (SELECT COUNT(*) FROM subscriptions s
+          WHERE s."deletedAt" IS NULL
+            AND s."endDate" BETWEEN ${from}::date AND ${to}::date
+            AND (${branchId}::uuid IS NULL OR s."branchId" = ${branchId}::uuid)
+        )::text AS due_for_renewal,
+
+        (SELECT COALESCE(SUM(p."amount"), 0) FROM payments p
+          WHERE p."status" = 'CAPTURED'
+            AND p."receivedAt" >= ${previousFromInstant}
+            AND p."receivedAt" < ${range.fromInstant}
+            AND (${branchId}::uuid IS NULL OR p."branchId" = ${branchId}::uuid)
+        )::text AS prev_collected,
+
+        (SELECT COALESCE(SUM(e."totalAmount"), 0) FROM expenses e
+          WHERE e."deletedAt" IS NULL
+            AND e."expenseDate" BETWEEN ${prevFrom}::date AND ${prevTo}::date
+            AND (${branchId}::uuid IS NULL OR e."branchId" = ${branchId}::uuid)
+        )::text AS prev_expenses,
+
+        (SELECT COUNT(*) FROM attendance a
+          WHERE a."attendanceDate" BETWEEN ${prevFrom}::date AND ${prevTo}::date
+            AND (${branchId}::uuid IS NULL OR a."branchId" = ${branchId}::uuid)
+        )::text AS prev_attendance,
+
+        (SELECT COUNT(*) FROM members m
+          WHERE m."deletedAt" IS NULL
+            AND m."joiningDate" BETWEEN ${prevFrom}::date AND ${prevTo}::date
+            AND (${branchId}::uuid IS NULL OR m."branchId" = ${branchId}::uuid)
+        )::text AS prev_new_members`;
+
+    // A SELECT of scalar subqueries always returns exactly one row. The
+    // guard is for the type system, and for the day somebody edits the
+    // statement into something that can return none.
+    if (!row) throw new Error('The dashboard summary returned no row.');
+
+    const count = (value: string | null | undefined): number => Number(value ?? 0);
+    const collectedPaise = toPaise(row.collected);
+    const expensesPaise = toPaise(row.expenses);
+
+    const newLeads = count(row.new_leads);
+    const convertedLeads = count(row.converted_leads);
+    const renewals = count(row.renewals);
+    const dueForRenewal = count(row.due_for_renewal);
+    const attendanceInRange = count(row.attendance_in_range);
 
     return {
-      range: {
-        from: range.from.toISOString().slice(0, 10),
-        to: range.to.toISOString().slice(0, 10),
-        label: range.label,
-      },
+      range: { from, to, label: range.label },
       members: {
-        total,
-        active,
-        expired,
-        expiringIn7Days: expiringSoon,
-        newInRange,
-        inactive30Days: inactive30,
+        total: count(row.total),
+        active: count(row.active),
+        expired: count(row.expired),
+        expiringIn7Days: count(row.expiring_soon),
+        newInRange: count(row.new_in_range),
+        inactive30Days: count(row.inactive30),
       },
       attendance: {
-        today: attendanceToday,
+        today: count(row.attendance_today),
         inRange: attendanceInRange,
         averagePerDay: Math.round((attendanceInRange / days) * 10) / 10,
       },
       money: {
         collectedInRange: toRupees(collectedPaise),
-        outstanding: toRupees(toPaise((outstanding._sum.outstandingAmount ?? 0).toString())),
+        outstanding: toRupees(toPaise(row.outstanding)),
         expensesInRange: toRupees(expensesPaise),
         netInRange: toRupees(collectedPaise - expensesPaise),
       },
       leads: {
-        open: openLeads,
+        open: count(row.open_leads),
         newInRange: newLeads,
         convertedInRange: convertedLeads,
         conversionRate: newLeads === 0 ? 0 : Math.round((convertedLeads / newLeads) * 100),
@@ -298,6 +410,13 @@ export async function getDashboardSummary(
         renewedInRange: renewals,
         dueInRange: dueForRenewal,
         renewalRate: dueForRenewal === 0 ? 0 : Math.round((renewals / dueForRenewal) * 100),
+      },
+      previous: {
+        label: days === 1 ? 'the day before' : `the previous ${days} days`,
+        collected: toRupees(toPaise(row.prev_collected)),
+        expenses: toRupees(toPaise(row.prev_expenses)),
+        attendance: count(row.prev_attendance),
+        newMembers: count(row.prev_new_members),
       },
     };
   });
@@ -311,11 +430,18 @@ export interface SeriesPoint {
 }
 
 /**
- * Monthly revenue, attendance and joins in one pass each.
+ * Six months of revenue, attendance and joins, plus the two mix charts, in
+ * two round trips rather than six.
  *
  * `generate_series` fills the empty months, so a chart with a quiet July
  * shows a gap at zero rather than silently skipping it and misleading the
  * eye about the trend.
+ *
+ * The three series were three separate statements, and the plan mix was a
+ * `groupBy` followed by a second query to turn plan ids into plan names.
+ * Serialised down one transaction's connection that is six trips to
+ * Singapore for a page the owner opens every morning. The series now share
+ * one months CTE, and the two mixes arrive together as a tagged union.
  *
  * The `::int` casts are load-bearing: Prisma sends a JavaScript number as
  * int8, and `make_interval(months => int8)` is not a function PostgreSQL has.
@@ -333,10 +459,13 @@ export async function getCharts(
 }> {
   requirePermission(permissions, 'analytics.dashboard.read');
   const months = Math.min(options.months ?? 12, 36);
+  const methodsSince = isoDay(addDays(businessDay(), -89));
 
   return withTenant(ctx, async (tx) => {
-    const [revenue, attendance, joins, planMix, methods] = await Promise.all([
-      tx.$queryRaw<Array<{ period: string; value: number }>>`
+    const [series, mix] = await Promise.all([
+      tx.$queryRaw<
+        Array<{ period: string; revenue: number; attendance: number; joins: number }>
+      >`
         WITH months AS (
           SELECT to_char(d, 'YYYY-MM') AS period, d::date AS start
             FROM generate_series(
@@ -346,96 +475,64 @@ export async function getCharts(
             ) AS d
         )
         SELECT m.period,
+               (SELECT COALESCE(SUM(p."amount"), 0)::float8
+                  FROM payments p
+                 WHERE p."status" = 'CAPTURED'
+                   AND date_trunc('month', p."receivedAt") = m.start) AS revenue,
+               (SELECT COUNT(*)::float8
+                  FROM attendance a
+                 WHERE date_trunc('month', a."attendanceDate") = m.start) AS attendance,
+               (SELECT COUNT(*)::float8
+                  FROM members mem
+                 WHERE mem."deletedAt" IS NULL
+                   AND date_trunc('month', mem."joiningDate") = m.start) AS joins
+          FROM months m
+         ORDER BY m.period`,
+
+      tx.$queryRaw<Array<{ kind: string; label: string; value: number }>>`
+        SELECT 'plan' AS kind,
+               COALESCE(pl."name", 'Unknown plan') AS label,
+               COUNT(*)::float8 AS value
+          FROM subscriptions s
+          LEFT JOIN membership_plans pl ON pl."id" = s."planId"
+         WHERE s."status" = 'ACTIVE'
+           AND s."deletedAt" IS NULL
+         GROUP BY 1, 2
+        UNION ALL
+        SELECT 'method' AS kind,
+               p."method"::text AS label,
                COALESCE(SUM(p."amount"), 0)::float8 AS value
-          FROM months m
-          LEFT JOIN payments p
-            ON date_trunc('month', p."receivedAt") = m.start
-           AND p."status" = 'CAPTURED'
-         GROUP BY m.period
-         ORDER BY m.period`,
-
-      tx.$queryRaw<Array<{ period: string; value: number }>>`
-        WITH months AS (
-          SELECT to_char(d, 'YYYY-MM') AS period, d::date AS start
-            FROM generate_series(
-              date_trunc('month', CURRENT_DATE) - make_interval(months => ${months - 1}::int),
-              date_trunc('month', CURRENT_DATE),
-              '1 month'
-            ) AS d
-        )
-        SELECT m.period, COUNT(a.id)::float8 AS value
-          FROM months m
-          LEFT JOIN attendance a
-            ON date_trunc('month', a."attendanceDate") = m.start
-         GROUP BY m.period
-         ORDER BY m.period`,
-
-      tx.$queryRaw<Array<{ period: string; value: number }>>`
-        WITH months AS (
-          SELECT to_char(d, 'YYYY-MM') AS period, d::date AS start
-            FROM generate_series(
-              date_trunc('month', CURRENT_DATE) - make_interval(months => ${months - 1}::int),
-              date_trunc('month', CURRENT_DATE),
-              '1 month'
-            ) AS d
-        )
-        SELECT m.period, COUNT(mem.id)::float8 AS value
-          FROM months m
-          LEFT JOIN members mem
-            ON date_trunc('month', mem."joiningDate") = m.start
-           AND mem."deletedAt" IS NULL
-         GROUP BY m.period
-         ORDER BY m.period`,
-
-      tx.subscription.groupBy({
-        by: ['planId'],
-        where: { status: 'ACTIVE', deletedAt: null },
-        _count: true,
-      }),
-
-      tx.payment.groupBy({
-        by: ['method'],
-        where: {
-          status: 'CAPTURED',
-          receivedAt: { gte: addDays(businessDay(), -89) },
-        },
-        _sum: { amount: true },
-      }),
+          FROM payments p
+         WHERE p."status" = 'CAPTURED'
+           AND p."receivedAt" >= ${methodsSince}::date
+         GROUP BY 1, 2
+         ORDER BY 3 DESC`,
     ]);
 
-    const planIds = planMix.map((row: any) => row.planId);
-    const plans = planIds.length
-      ? await tx.membershipPlan.findMany({
-        // Bounded: more than 200 membership plans for one gym is a data
-        // problem, and a truncated list beats a request that times out.
-        take: 200,
-          where: { id: { in: planIds } },
-          select: { id: true, name: true },
-        })
-      : [];
-    const planNames = new Map(plans.map((plan: any) => [plan.id, plan.name]));
+    const pick = (kind: string) =>
+      mix
+        .filter((row) => row.kind === kind)
+        .map((row) => ({ label: row.label, value: Number(row.value) }))
+        .sort((a, b) => b.value - a.value);
 
     return {
-      revenue: revenue.map((row) => ({ period: row.period, value: Number(row.value) })),
-      attendance: attendance.map((row) => ({ period: row.period, value: Number(row.value) })),
-      joins: joins.map((row) => ({ period: row.period, value: Number(row.value) })),
-      planMix: planMix
-        .map((row: any) => ({
-          label: planNames.get(row.planId) ?? 'Unknown plan',
-          value: row._count,
-        }))
-        .sort((a: any, b: any) => b.value - a.value),
-      collectionByMethod: methods
-        .map((row: any) => ({
-          label: row.method,
-          value: Number((row._sum.amount ?? 0).toString()),
-        }))
-        .sort((a: any, b: any) => b.value - a.value),
+      revenue: series.map((row) => ({ period: row.period, value: Number(row.revenue) })),
+      attendance: series.map((row) => ({ period: row.period, value: Number(row.attendance) })),
+      joins: series.map((row) => ({ period: row.period, value: Number(row.joins) })),
+      planMix: pick('plan'),
+      collectionByMethod: pick('method'),
     };
   });
 }
 
-/** Who to call today: expiring soon, overdue, and gone quiet. */
+/**
+ * Who to call today: expiring soon, overdue, and gone quiet.
+ *
+ * One statement, tagged by list. Three `findMany` calls down one
+ * transaction's connection is three round trips for what the planner can
+ * answer in one, and these three lists are the part of the dashboard a
+ * receptionist actually works from.
+ */
 export async function getActionLists(
   ctx: DashboardContext,
   permissions: ResolvedPermissions,
@@ -444,82 +541,85 @@ export async function getActionLists(
   requirePermission(permissions, 'analytics.dashboard.read');
   const limit = Math.min(options.limit ?? 10, 50);
   const todayLocal = businessDay();
+  const today = isoDay(todayLocal);
+  const in7Days = isoDay(addDays(todayLocal, 7));
+  const quietSince = addDays(todayLocal, -14);
 
   return withTenant(ctx, async (tx) => {
-    const [expiring, overdue, quiet] = await Promise.all([
-      tx.member.findMany({
-        where: {
-          deletedAt: null,
-          status: 'ACTIVE',
-          membershipExpiresAt: { gte: todayLocal, lte: addDays(todayLocal, 7) },
-        },
-        orderBy: { membershipExpiresAt: 'asc' },
-        take: limit,
-        select: {
-          id: true,
-          memberCode: true,
-          firstName: true,
-          lastName: true,
-          phone: true,
-          membershipExpiresAt: true,
-        },
-      }),
-      tx.member.findMany({
-        where: { deletedAt: null, outstandingAmount: { gt: 0 } },
-        orderBy: { outstandingAmount: 'desc' },
-        take: limit,
-        select: {
-          id: true,
-          memberCode: true,
-          firstName: true,
-          lastName: true,
-          phone: true,
-          outstandingAmount: true,
-        },
-      }),
-      tx.member.findMany({
-        where: {
-          deletedAt: null,
-          status: 'ACTIVE',
-          membershipExpiresAt: { gte: todayLocal },
-          OR: [{ lastVisitAt: null }, { lastVisitAt: { lt: addDays(todayLocal, -14) } }],
-        },
-        orderBy: { lastVisitAt: 'asc' },
-        take: limit,
-        select: {
-          id: true,
-          memberCode: true,
-          firstName: true,
-          lastName: true,
-          phone: true,
-          lastVisitAt: true,
-        },
-      }),
-    ]);
+    const rows = await tx.$queryRaw<
+      Array<{
+        kind: string;
+        id: string;
+        member_code: string;
+        name: string;
+        phone: string;
+        expires_at: Date | null;
+        amount: string | null;
+        last_visit_at: Date | null;
+      }>
+    >`
+      (SELECT 'expiring' AS kind, m."id", m."memberCode" AS member_code,
+              trim(concat_ws(' ', m."firstName", m."lastName")) AS name,
+              m."phone",
+              m."membershipExpiresAt" AS expires_at,
+              NULL::text AS amount,
+              NULL::timestamptz AS last_visit_at
+         FROM members m
+        WHERE m."deletedAt" IS NULL
+          AND m."status" = 'ACTIVE'
+          AND m."membershipExpiresAt" BETWEEN ${today}::date AND ${in7Days}::date
+        ORDER BY m."membershipExpiresAt" ASC
+        LIMIT ${limit}::int)
+      UNION ALL
+      (SELECT 'overdue' AS kind, m."id", m."memberCode",
+              trim(concat_ws(' ', m."firstName", m."lastName")),
+              m."phone",
+              NULL::date,
+              m."outstandingAmount"::text,
+              NULL::timestamptz
+         FROM members m
+        WHERE m."deletedAt" IS NULL
+          AND m."outstandingAmount" > 0
+        ORDER BY m."outstandingAmount" DESC
+        LIMIT ${limit}::int)
+      UNION ALL
+      (SELECT 'quiet' AS kind, m."id", m."memberCode",
+              trim(concat_ws(' ', m."firstName", m."lastName")),
+              m."phone",
+              NULL::date,
+              NULL::text,
+              m."lastVisitAt"
+         FROM members m
+        WHERE m."deletedAt" IS NULL
+          AND m."status" = 'ACTIVE'
+          AND m."membershipExpiresAt" >= ${today}::date
+          AND (m."lastVisitAt" IS NULL OR m."lastVisitAt" < ${quietSince})
+        ORDER BY m."lastVisitAt" ASC
+        LIMIT ${limit}::int)`;
 
-    const name = (row: any) => [row.firstName, row.lastName].filter(Boolean).join(' ');
+    const of = (kind: string) => rows.filter((row) => row.kind === kind);
 
     return {
-      expiringSoon: expiring.map((row: any) => ({
+      expiringSoon: of('expiring').map((row) => ({
         id: row.id,
-        memberCode: row.memberCode,
-        name: name(row),
+        memberCode: row.member_code,
+        name: row.name,
         phone: row.phone,
-        expiresAt: row.membershipExpiresAt,
+        expiresAt: row.expires_at,
       })),
-      overdue: overdue.map((row: any) => ({
+      overdue: of('overdue').map((row) => ({
         id: row.id,
-        memberCode: row.memberCode,
-        name: name(row),
+        memberCode: row.member_code,
+        name: row.name,
         phone: row.phone,
-        amount: row.outstandingAmount.toString(),
+        amount: row.amount ?? '0',
       })),
-      goneQuiet: quiet.map((row: any) => ({
+      goneQuiet: of('quiet').map((row) => ({
         id: row.id,
-        memberCode: row.memberCode,
-        name: name(row),
+        memberCode: row.member_code,
+        name: row.name,
         phone: row.phone,
-        lastVisitAt: row.lastVisitAt,
+        lastVisitAt: row.last_visit_at,
       })),
     };
   });
