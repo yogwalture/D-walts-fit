@@ -26,6 +26,29 @@ import {
   CrossTenantWriteError,
   type TenantContext,
 } from '../../packages/db/src/index.js';
+import {
+  getActionLists,
+  getDashboardSummary,
+  type ResolvedPermissions,
+} from '../../packages/core/src/index.js';
+
+/**
+ * Just enough permission to read a dashboard, and nothing else.
+ *
+ * These tests are about the tenant boundary, not about roles. Granting the
+ * one permission the dashboard asks for removes authorisation as an
+ * explanation for a missing figure, so anything that does not appear can
+ * only be row-level security doing its job.
+ */
+const DASHBOARD_READER: ResolvedPermissions = {
+  grants: { 'analytics.dashboard.read': 'ALL' },
+  roleKey: 'GYM_OWNER',
+  branchIds: [],
+  isPlatformAdmin: false,
+  features: new Set<string>(),
+  isReadOnly: false,
+  lockedByPlan: {},
+};
 
 const jobs = new PrismaClient({
   datasources: { db: { url: process.env.JOBS_DATABASE_URL } },
@@ -366,6 +389,45 @@ describe('RLS only: raw SQL with the extension bypassed', () => {
     ).rejects.toThrow(/row-level security/i);
 
     expect(await jobs.member.findFirst({ where: { memberCode: 'M07777' } })).toBeNull();
+  });
+
+  // The dashboard reads every one of its figures through raw SQL now, so it
+  // has no tenant predicate of its own: row-level security is the only thing
+  // keeping one gym's numbers out of another's page. That makes these two
+  // tests load-bearing rather than decorative.
+  it("the dashboard counts gym A's rows and none of gym B's", async () => {
+    const [summaryA, summaryB] = await Promise.all([
+      getDashboardSummary(A.ctx, DASHBOARD_READER, { range: 'thisFinancialYear' }),
+      getDashboardSummary(B.ctx, DASHBOARD_READER, { range: 'thisFinancialYear' }),
+    ]);
+
+    const [countA, countB] = await Promise.all([
+      jobs.member.count({ where: { organizationId: A.orgId, deletedAt: null } }),
+      jobs.member.count({ where: { organizationId: B.orgId, deletedAt: null } }),
+    ]);
+
+    expect(countA).toBeGreaterThan(0);
+    expect(countB).toBeGreaterThan(0);
+    expect(summaryA.members.total).toBe(countA);
+    expect(summaryB.members.total).toBe(countB);
+    // The sum, which is what a leaked predicate would show on both pages.
+    expect(summaryA.members.total).not.toBe(countA + countB);
+  });
+
+  it("the dashboard's call lists never name a member of the other gym", async () => {
+    const lists = await getActionLists(A.ctx, DASHBOARD_READER, { limit: 50 });
+    const ids = [
+      ...lists.expiringSoon.map((row) => row.id),
+      ...lists.overdue.map((row) => row.id),
+      ...lists.goneQuiet.map((row) => row.id),
+    ];
+
+    const strangers = ids.length
+      ? await jobs.member.count({ where: { id: { in: ids }, organizationId: B.orgId } })
+      : 0;
+
+    expect(strangers).toBe(0);
+    expect(ids).not.toContain(B.memberId);
   });
 
   it('the application role holds neither superuser nor BYPASSRLS', async () => {
