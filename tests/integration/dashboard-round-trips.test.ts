@@ -34,45 +34,9 @@ import {
   type ResolvedPermissions,
 } from '@gym/core';
 import { nextTestAddress } from '../support/addresses';
+import { statementsDuring } from '../support/statements';
 
 const unique = () => Math.random().toString(36).slice(2, 8);
-
-/** BEGIN, COMMIT and the context statement are not the work; the rest is. */
-const BOOKKEEPING = /^\s*(BEGIN|COMMIT|ROLLBACK|DEALLOCATE|SET\b)/i;
-const isWork = (sql: string) => !BOOKKEEPING.test(sql) && !sql.includes('set_config');
-
-/**
- * Runs `fn` and returns the statements it sent, the bookkeeping removed.
- *
- * Prisma emits one query event per statement that reaches the database, so
- * this counts exactly what a round trip costs. The listener is removed after
- * every run — Prisma has no `$off`, so a flag does the same job.
- */
-async function statementsDuring<T>(fn: () => Promise<T>): Promise<{
-  result: T;
-  statements: string[];
-}> {
-  const seen: string[] = [];
-  let listening = true;
-
-  // The client is typed without the 'query' event unless logging is declared
-  // at construction; it is (outside production) in packages/db/src/client.ts.
-  (authPrisma as unknown as {
-    $on: (event: 'query', cb: (e: { query: string }) => void) => void;
-  }).$on('query', (event) => {
-    if (listening && isWork(event.query)) seen.push(event.query);
-  });
-
-  try {
-    const result = await fn();
-    // The event is emitted after the statement returns, but not necessarily
-    // before the promise settles. One turn of the loop lets it land.
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    return { result, statements: seen };
-  } finally {
-    listening = false;
-  }
-}
 
 let ctx: { organizationId: string; userId: string };
 let owner: ResolvedPermissions;
