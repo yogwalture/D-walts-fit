@@ -98,72 +98,231 @@ export async function createSession(
  * Resolved once per request and cached for it. This is the only place the
  * tenant is decided — never from a URL, header or request body.
  */
+/** What one authenticated request needs to know about its tenant. */
+interface TenantContextRow {
+  org_user_id: string | null;
+  role_key: string | null;
+  role_name: string | null;
+  role_permissions: Array<{ permissionKey: string; scope: string }>;
+  branch_ids: string[];
+  overrides: Array<{ permissionKey: string; allow: boolean; scope: string }>;
+  organization: {
+    id: string;
+    name: string;
+    slug: string;
+    status: string;
+    displayName: string | null;
+    primaryColor: string | null;
+    accentColor: string | null;
+  } | null;
+  member: {
+    id: string;
+    memberCode: string;
+    firstName: string;
+    lastName: string | null;
+  } | null;
+  subscription: { status: string; isReadOnly: boolean; features: string[] } | null;
+}
+
+/**
+ * The role, the branches, the overrides, the gym, the member record and the
+ * plan -- in one statement.
+ *
+ * These were four Prisma calls in a `Promise.all` inside one transaction,
+ * which serialises: four round trips, plus the context statement, on every
+ * request. They are the same reads against the same indexes, gathered into
+ * one SELECT.
+ *
+ * Every piece hangs off the `me` CTE, which requires a live org_users row
+ * for this user in this gym. That is deliberate: if the membership has been
+ * revoked, `me` is empty, and the whole statement returns nulls rather than
+ * the gym's name and plan to somebody who is no longer in it. Row-level
+ * security would scope the reads anyway; this makes it true of the query
+ * itself as well.
+ */
+async function readTenantContext(
+  userId: string,
+  organizationId: string,
+): Promise<TenantContextRow | null> {
+  return withTenant({ organizationId, userId }, async (tx) => {
+    const [row] = await tx.$queryRaw<TenantContextRow[]>`
+      WITH me AS (
+        SELECT ou."id", ou."roleId", r."id" AS role_id, r."key" AS role_key, r."name" AS role_name
+          FROM org_users ou
+          JOIN roles r ON r."id" = ou."roleId"
+         WHERE ou."userId" = ${userId}::uuid
+           AND ou."organizationId" = ${organizationId}::uuid
+           AND ou."deletedAt" IS NULL
+           AND ou."status" = 'ACTIVE'
+         LIMIT 1
+      )
+      SELECT
+        (SELECT me."id" FROM me)        AS org_user_id,
+        (SELECT me.role_key FROM me)    AS role_key,
+        (SELECT me.role_name FROM me)   AS role_name,
+
+        COALESCE((
+          SELECT json_agg(json_build_object('permissionKey', rp."permissionKey", 'scope', rp."scope"))
+            FROM role_permissions rp, me
+           WHERE rp."roleId" = me.role_id
+        ), '[]'::json) AS role_permissions,
+
+        COALESCE((
+          SELECT json_agg(b."branchId")
+            FROM org_user_branches b, me
+           WHERE b."orgUserId" = me."id"
+        ), '[]'::json) AS branch_ids,
+
+        COALESCE((
+          SELECT json_agg(json_build_object(
+                   'permissionKey', o."permissionKey", 'allow', o."allow", 'scope', o."scope"))
+            FROM user_permission_overrides o, me
+           WHERE o."orgUserId" = me."id"
+        ), '[]'::json) AS overrides,
+
+        (SELECT row_to_json(x) FROM (
+            SELECT org."id", org."name", org."slug", org."status",
+                   br."displayName", br."primaryColor", br."accentColor"
+              FROM organizations org
+              LEFT JOIN org_branding br ON br."organizationId" = org."id"
+             WHERE org."id" = ${organizationId}::uuid
+               AND EXISTS (SELECT 1 FROM me)
+             LIMIT 1
+         ) x) AS organization,
+
+        (SELECT row_to_json(y) FROM (
+            SELECT m."id", m."memberCode", m."firstName", m."lastName"
+              FROM members m
+             WHERE m."userId" = ${userId}::uuid
+               AND m."deletedAt" IS NULL
+               AND EXISTS (SELECT 1 FROM me)
+             LIMIT 1
+         ) y) AS member,
+
+        (SELECT row_to_json(z) FROM (
+            SELECT ts."status", ts."isReadOnly", pp."features"
+              FROM tenant_subscriptions ts
+              JOIN platform_plans pp ON pp."id" = ts."platformPlanId"
+             WHERE EXISTS (SELECT 1 FROM me)
+             LIMIT 1
+         ) z) AS subscription`;
+
+    return row ?? null;
+  });
+}
+
 export async function resolveSession(
    
   db: any,
   rawToken: string,
 ): Promise<{ actor: ActorContext; view: SessionView }> {
-  const session = await db.session.findUnique({
-    where: { tokenHash: hashToken(rawToken) },
-    select: {
-      id: true,
-      userId: true,
-      organizationId: true,
-      expiresAt: true,
-      revokedAt: true,
-      user: {
-        select: {
-          id: true,
-          email: true,
-          fullName: true,
-          status: true,
-          mfaEnabled: true,
-          isPlatformAdmin: true,
-          deletedAt: true,
-        },
-      },
-    },
-  });
+  // One statement, not two. Prisma's default relation strategy fetches a
+  // nested select with a second query, so `session.user` cost its own round
+  // trip -- and against a database in another country a round trip is the
+  // whole cost of a small read. Sessions and users sit outside row-level
+  // security by design (docs/SECURITY.md): they are consulted before any
+  // tenant is known, which is why this can join them directly.
+  const [session] = await db.$queryRaw<
+    Array<{
+      id: string;
+      userId: string;
+      organizationId: string | null;
+      expiresAt: Date;
+      revokedAt: Date | null;
+      user_id: string | null;
+      email: string | null;
+      fullName: string | null;
+      status: string | null;
+      mfaEnabled: boolean | null;
+      isPlatformAdmin: boolean | null;
+      deletedAt: Date | null;
+    }>
+  >`
+    SELECT s."id", s."userId", s."organizationId", s."expiresAt", s."revokedAt",
+           u."id" AS user_id, u."email", u."fullName", u."status"::text AS status,
+           u."mfaEnabled", u."isPlatformAdmin", u."deletedAt"
+      FROM sessions s
+      LEFT JOIN users u ON u."id" = s."userId"
+     WHERE s."tokenHash" = ${hashToken(rawToken)}
+     LIMIT 1`;
 
   if (!session || session.revokedAt) throw unauthenticated();
   if (session.expiresAt.getTime() < Date.now()) {
     throw new AppError('SESSION_EXPIRED', 'Your session has expired. Please sign in again.');
   }
-  if (!session.user || session.user.deletedAt) throw unauthenticated();
-  if (session.user.status === 'DISABLED') {
+  if (!session.user_id || session.deletedAt) throw unauthenticated();
+  if (session.status === 'DISABLED') {
     throw new AppError('ACCOUNT_DISABLED', 'This account has been disabled.');
   }
 
-  // Memberships, read with the actor context but no tenant selected yet.
-  const memberships = await withActor(session.userId, async (tx) =>
-    tx.orgUser.findMany({
-      where: { userId: session.userId, status: 'ACTIVE', deletedAt: null },
-      select: {
-        organizationId: true,
-        role: { select: { key: true, name: true } },
-        organization: { select: { name: true, slug: true, status: true } },
-      },
-      take: 50,
-    }),
-  );
+  const user = {
+    id: session.user_id,
+    email: session.email!,
+    fullName: session.fullName!,
+    mfaEnabled: session.mfaEnabled ?? false,
+    isPlatformAdmin: session.isPlatformAdmin ?? false,
+  };
 
-  const membershipViews = memberships.map((m: any) => ({
+  /**
+   * Everything else, in two transactions that run at the same time.
+   *
+   * This used to be three trips to the database in sequence -- the session
+   * row, then the memberships, then the tenant reads -- and the tenant
+   * block handed four queries to `Promise.all`, which reads as concurrent
+   * and is not: a transaction is pinned to one connection and the query
+   * engine sends statements down it in turn. Counted honestly that was
+   * eight round trips on EVERY authenticated request, and the production
+   * database answers from Singapore at ~350 ms a trip. Three seconds of
+   * waiting before a page had begun its own work, on every page.
+   *
+   * It is three trips now: the session row, then the memberships and the
+   * tenant reads side by side, each a context statement and one query.
+   *
+   * The membership and suspension checks moved inside the tenant query
+   * rather than gating it, which is what lets the two run together. They
+   * are not weaker for it: the org_users row is required to be ACTIVE and
+   * not deleted, and every other piece is conditional on it existing, so a
+   * revoked membership returns nothing at all rather than a gym's name.
+   */
+  const [memberships, resolved] = await Promise.all([
+    // One statement again: the nested role and organization selects were two
+    // more round trips on their own.
+    withActor(session.userId, async (tx) =>
+      tx.$queryRaw<
+        Array<{ organizationId: string; name: string; slug: string; roleKey: string }>
+      >`
+        SELECT ou."organizationId", org."name", org."slug", r."key" AS "roleKey"
+          FROM org_users ou
+          JOIN roles r ON r."id" = ou."roleId"
+          JOIN organizations org ON org."id" = ou."organizationId"
+         WHERE ou."userId" = ${session.userId}::uuid
+           AND ou."status" = 'ACTIVE'
+           AND ou."deletedAt" IS NULL
+         ORDER BY org."name"
+         LIMIT 50`,
+    ),
+    session.organizationId
+      ? readTenantContext(session.userId, session.organizationId)
+      : Promise.resolve(null),
+  ]);
+
+  const membershipViews = memberships.map((m) => ({
     organizationId: m.organizationId,
-    name: m.organization.name,
-    slug: m.organization.slug,
-    roleKey: m.role.key,
+    name: m.name,
+    slug: m.slug,
+    roleKey: m.roleKey,
   }));
 
   // Platform admin with no gym selected: a valid state, with platform
   // permissions and no tenant.
   if (!session.organizationId) {
     const permissions = resolvePermissions({
-      roleKey: session.user.isPlatformAdmin ? 'SUPER_ADMIN' : null,
+      roleKey: user.isPlatformAdmin ? 'SUPER_ADMIN' : null,
       rolePermissions: [],
       overrides: [],
       branchIds: [],
       planFeatures: [],
-      isPlatformAdmin: session.user.isPlatformAdmin,
+      isPlatformAdmin: user.isPlatformAdmin,
     });
 
     return {
@@ -172,17 +331,11 @@ export async function resolveSession(
         sessionId: session.id,
         organizationId: null,
         permissions,
-        isPlatformAdmin: session.user.isPlatformAdmin,
+        isPlatformAdmin: user.isPlatformAdmin,
         memberId: null,
       },
       view: {
-        user: {
-          id: session.user.id,
-          email: session.user.email,
-          fullName: session.user.fullName,
-          mfaEnabled: session.user.mfaEnabled,
-          isPlatformAdmin: session.user.isPlatformAdmin,
-        },
+        user,
         organization: null,
         role: null,
         member: null,
@@ -194,78 +347,21 @@ export async function resolveSession(
     };
   }
 
-  const active = memberships.find((m: any) => m.organizationId === session.organizationId);
-  if (!active) {
+  if (!resolved?.org_user_id || !resolved.organization) {
     // The membership was revoked while the session was alive.
     throw new AppError('FORBIDDEN', 'Your access to this gym has been removed.');
   }
-  if (active.organization.status === 'SUSPENDED') {
+  if (resolved.organization?.status === 'SUSPENDED') {
     throw new AppError('ORGANIZATION_SUSPENDED', 'This gym account is suspended.');
   }
 
-  const resolved = await withTenant(
-    { organizationId: session.organizationId, userId: session.userId },
-    async (tx) => {
-      const [orgUser, organization, member, subscription] = await Promise.all([
-        tx.orgUser.findFirst({
-          where: { userId: session.userId, organizationId: session.organizationId! },
-          select: {
-            id: true,
-            roleId: true,
-            role: {
-              select: {
-                key: true,
-                name: true,
-                permissions: { select: { permissionKey: true, scope: true } },
-              },
-            },
-            branches: { select: { branchId: true } },
-            permissionOverrides: {
-              select: { permissionKey: true, allow: true, scope: true },
-            },
-          },
-        }),
-        tx.organization.findFirst({
-          where: { id: session.organizationId! },
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            status: true,
-            branding: {
-              select: { displayName: true, primaryColor: true, accentColor: true },
-            },
-          },
-        }),
-        // Which member record this user is, where they are one. A member
-        // portal that took the member id from a URL would show somebody
-        // else's invoices to anyone who edited it.
-        tx.member.findFirst({
-          where: { userId: session.userId, deletedAt: null },
-          select: { id: true, memberCode: true, firstName: true, lastName: true },
-        }),
-        tx.tenantSubscription.findFirst({
-          select: {
-            status: true,
-            isReadOnly: true,
-            platformPlan: { select: { features: true } },
-          },
-        }),
-      ]);
-
-      return { orgUser, organization, member, subscription };
-    },
-  );
-
-  if (!resolved.orgUser || !resolved.organization) throw unauthenticated();
-
   const permissions = resolvePermissions({
-    roleKey: resolved.orgUser.role.key,
-    rolePermissions: resolved.orgUser.role.permissions,
-    overrides: resolved.orgUser.permissionOverrides,
-    branchIds: resolved.orgUser.branches.map((b: any) => b.branchId),
-    planFeatures: resolved.subscription?.platformPlan.features ?? [],
-    isPlatformAdmin: session.user.isPlatformAdmin,
+    roleKey: resolved.role_key,
+    rolePermissions: resolved.role_permissions ?? [],
+    overrides: resolved.overrides ?? [],
+    branchIds: (resolved.branch_ids ?? []).filter(Boolean),
+    planFeatures: resolved.subscription?.features ?? [],
+    isPlatformAdmin: user.isPlatformAdmin,
     isReadOnly: resolved.subscription?.isReadOnly ?? false,
   });
 
@@ -275,29 +371,23 @@ export async function resolveSession(
       sessionId: session.id,
       organizationId: session.organizationId,
       permissions,
-      isPlatformAdmin: session.user.isPlatformAdmin,
+      isPlatformAdmin: user.isPlatformAdmin,
       memberId: resolved.member?.id ?? null,
     },
     view: {
-      user: {
-        id: session.user.id,
-        email: session.user.email,
-        fullName: session.user.fullName,
-        mfaEnabled: session.user.mfaEnabled,
-        isPlatformAdmin: session.user.isPlatformAdmin,
-      },
+      user,
       organization: {
-        id: resolved.organization.id,
-        name: resolved.organization.name,
-        slug: resolved.organization.slug,
-        status: resolved.organization.status,
-        branding: resolved.organization.branding ?? {
-          displayName: null,
-          primaryColor: '#0F172A',
-          accentColor: '#16A34A',
+        id: resolved.organization!.id,
+        name: resolved.organization!.name,
+        slug: resolved.organization!.slug,
+        status: resolved.organization!.status,
+        branding: {
+          displayName: resolved.organization!.displayName ?? null,
+          primaryColor: resolved.organization!.primaryColor ?? '#0F172A',
+          accentColor: resolved.organization!.accentColor ?? '#16A34A',
         },
       },
-      role: { key: resolved.orgUser.role.key, name: resolved.orgUser.role.name },
+      role: { key: resolved.role_key!, name: resolved.role_name! },
       member: resolved.member
         ? {
             id: resolved.member.id,
