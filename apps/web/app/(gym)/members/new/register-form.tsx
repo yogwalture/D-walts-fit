@@ -16,6 +16,18 @@ import Link from 'next/link';
  * form has been filled in.
  */
 
+/** The shape quotePlan returns. Named as it names them, so a rename on the
+ *  server shows up here as a type error rather than as a blank price. */
+interface Quote {
+  planName: string;
+  listPrice: string;
+  discount: string;
+  tax: string;
+  total: string;
+  totalDisplay: string;
+  durationLabel: string;
+}
+
 interface Duplicate {
   id: string;
   memberCode: string;
@@ -24,7 +36,23 @@ interface Duplicate {
   matchedOn: string;
 }
 
-export function RegisterMemberForm({ branches }: { branches: Array<{ id: string; name: string }> }) {
+export interface SellablePlan {
+  id: string;
+  name: string;
+  price: string;
+  durationLabel: string;
+  discountAllowed: boolean;
+}
+
+export function RegisterMemberForm({
+  branches,
+  plans,
+  canSell,
+}: {
+  branches: Array<{ id: string; name: string }>;
+  plans: SellablePlan[];
+  canSell: boolean;
+}) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
@@ -34,6 +62,55 @@ export function RegisterMemberForm({ branches }: { branches: Array<{ id: string;
   const [message, setMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+
+  // --- the membership being sold alongside the registration ---------------
+  const [planId, setPlanId] = useState('');
+  const [discountCode, setDiscountCode] = useState('');
+  const [payAmount, setPayAmount] = useState('');
+  const [payMethod, setPayMethod] = useState('CASH');
+  const [quote, setQuote] = useState<Quote | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+  const [quoting, setQuoting] = useState(false);
+  const selectedPlan = plans.find((p) => p.id === planId) ?? null;
+
+  // --- live price -----------------------------------------------------------
+  // Debounced, because this runs while a coupon is still being typed and a
+  // half-typed code is not an error worth shouting about. Quoting writes
+  // nothing down, so asking repeatedly costs nothing but a round trip.
+  useEffect(() => {
+    if (!planId) {
+      setQuote(null);
+      setQuoteError(null);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setQuoting(true);
+      try {
+        const response = await fetch('/api/v1/memberships/quote', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            planId,
+            discountCode: discountCode.trim() || undefined,
+          }),
+        });
+        const payload = await response.json().catch(() => null);
+        if (response.ok) {
+          setQuote(payload?.data ?? null);
+          setQuoteError(null);
+        } else {
+          setQuote(null);
+          setQuoteError(payload?.error?.message ?? 'That price could not be worked out.');
+        }
+      } catch {
+        setQuote(null);
+        setQuoteError('Could not reach the server for a price.');
+      } finally {
+        setQuoting(false);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [planId, discountCode]);
 
   // --- live duplicate check -----------------------------------------------
   useEffect(() => {
@@ -98,6 +175,16 @@ export function RegisterMemberForm({ branches }: { branches: Array<{ id: string;
       emergencyContactPhone: text('emergencyContactPhone'),
       emergencyContactRelation: text('emergencyContactRelation'),
       allowDuplicate: acknowledged,
+      membership: planId
+        ? {
+            planId,
+            discountCode: discountCode.trim() || undefined,
+            payment:
+              payAmount.trim() !== ''
+                ? { amount: payAmount.trim(), method: payMethod }
+                : undefined,
+          }
+        : undefined,
     };
 
     const response = await fetch('/api/v1/members', {
@@ -125,6 +212,18 @@ export function RegisterMemberForm({ branches }: { branches: Array<{ id: string;
         );
       }
       setMessage(error?.message ?? 'Something went wrong. Please try again.');
+      return;
+    }
+
+    // The member exists either way. If the sale did not go through, say so
+    // here rather than on the next page, where it would look like the
+    // membership simply failed to appear.
+    if (payload?.warning) {
+      setMessage(payload.warning.message);
+      startTransition(() => {
+        router.replace(`/members/${payload.data.id}?sale=failed`);
+        router.refresh();
+      });
       return;
     }
 
@@ -257,6 +356,125 @@ export function RegisterMemberForm({ branches }: { branches: Array<{ id: string;
           </div>
         </div>
       </details>
+
+      {canSell && plans.length > 0 && (
+        <section className="card space-y-4 p-5">
+          <div>
+            <h2 className="text-base font-semibold text-ink">Membership</h2>
+            <p className="mt-0.5 text-sm text-ink-muted">
+              Optional. Sell it now and the receipt is ready before they leave the desk.
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="block">
+              <span className="label">Plan</span>
+              <select
+                className="input mt-1.5"
+                value={planId}
+                onChange={(event) => setPlanId(event.target.value)}
+              >
+                <option value="">No membership yet</option>
+                {plans.map((plan) => (
+                  <option key={plan.id} value={plan.id}>
+                    {plan.name} &mdash; &#8377;{plan.price} / {plan.durationLabel}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            {planId && (
+              <label className="block">
+                <span className="label">Discount code</span>
+                <input
+                  className="input mt-1.5"
+                  value={discountCode}
+                  onChange={(event) => setDiscountCode(event.target.value.toUpperCase())}
+                  placeholder="Optional"
+                  autoComplete="off"
+                  disabled={selectedPlan ? !selectedPlan.discountAllowed : false}
+                />
+                <span className="mt-1 block text-sm text-ink-subtle">
+                  {selectedPlan && !selectedPlan.discountAllowed
+                    ? 'This plan does not accept discounts.'
+                    : 'The price updates as you type.'}
+                </span>
+              </label>
+            )}
+          </div>
+
+          {planId && (quote || quoteError || quoting) && (
+            <div
+              className={
+                quoteError
+                  ? 'rounded-control bg-rose-50 px-3.5 py-3 ring-1 ring-inset ring-rose-200'
+                  : 'rounded-control bg-canvas-subtle px-3.5 py-3 ring-1 ring-inset ring-line'
+              }
+            >
+              {quoteError ? (
+                <p className="text-base text-rose-800">{quoteError}</p>
+              ) : quote ? (
+                <dl className="space-y-1 text-base">
+                  <div className="flex justify-between">
+                    <dt className="text-ink-muted">Plan price</dt>
+                    <dd className="text-ink">&#8377;{quote.listPrice}</dd>
+                  </div>
+                  {Number(quote.discount) > 0 && (
+                    <div className="flex justify-between">
+                      <dt className="text-ink-muted">Discount</dt>
+                      <dd className="text-emerald-700">&minus;&#8377;{quote.discount}</dd>
+                    </div>
+                  )}
+                  <div className="flex justify-between">
+                    <dt className="text-ink-muted">Tax</dt>
+                    <dd className="text-ink">&#8377;{quote.tax}</dd>
+                  </div>
+                  <div className="flex justify-between border-t border-line pt-1 font-semibold">
+                    <dt className="text-ink">Total</dt>
+                    <dd className="text-ink">{quote.totalDisplay}</dd>
+                  </div>
+                  <p className="pt-1 text-sm text-ink-subtle">
+                    {quote.planName} &middot; {quote.durationLabel}
+                  </p>
+                </dl>
+              ) : (
+                <p className="text-base text-ink-muted">Working out the price&hellip;</p>
+              )}
+            </div>
+          )}
+
+          {planId && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="label">Paying now</span>
+                <input
+                  className="input mt-1.5"
+                  value={payAmount}
+                  onChange={(event) => setPayAmount(event.target.value)}
+                  inputMode="decimal"
+                  placeholder="Leave blank to invoice"
+                />
+              </label>
+              <label className="block">
+                <span className="label">Method</span>
+                <select
+                  className="input mt-1.5"
+                  value={payMethod}
+                  onChange={(event) => setPayMethod(event.target.value)}
+                  disabled={payAmount.trim() === ''}
+                >
+                  <option value="CASH">Cash</option>
+                  <option value="UPI">UPI</option>
+                  <option value="CARD">Card</option>
+                  <option value="BANK_TRANSFER">Bank transfer</option>
+                  <option value="CHEQUE">Cheque</option>
+                  <option value="OTHER">Other</option>
+                </select>
+              </label>
+            </div>
+          )}
+        </section>
+      )}
 
       <div className="flex items-center gap-3">
         <button type="submit" className="btn-primary" disabled={busy}>
