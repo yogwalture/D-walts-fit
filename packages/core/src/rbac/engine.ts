@@ -54,6 +54,21 @@ export const DOMAIN_FEATURE: Record<string, string> = {
   comms: 'whatsapp',
 };
 
+/**
+ * Single permissions gated by a feature, where the whole domain is not.
+ *
+ * Staff management is in every plan; payroll is not. Gating by domain would
+ * take the rota away from a gym on Starter, and gating in the service alone
+ * would leave Payroll sitting unlocked in their sidebar until they clicked
+ * it. Listed here, it is removed from the grants and recorded in
+ * `lockedByPlan`, which is what puts the lock on the menu item and makes the
+ * refusal say "your plan does not include payroll".
+ */
+export const PERMISSION_FEATURE: Record<string, string> = {
+  'staff.payroll.read': 'payroll',
+  'staff.payroll.manage': 'payroll',
+};
+
 export interface ResolveInput {
   roleKey: string | null;
   rolePermissions: Array<{ permissionKey: string; scope: string }>;
@@ -117,7 +132,7 @@ export function resolvePermissions(input: ResolveInput): ResolvedPermissions {
   // 5. plan features
   for (const key of Object.keys(grants)) {
     const domain = key.split('.')[0]!;
-    const requiredFeature = DOMAIN_FEATURE[domain];
+    const requiredFeature = PERMISSION_FEATURE[key] ?? DOMAIN_FEATURE[domain];
     if (requiredFeature && !features.has(requiredFeature)) {
       delete grants[key];
       lockedByPlan[key] = requiredFeature;
@@ -255,9 +270,9 @@ export function assertBranchAllowed(resolved: ResolvedPermissions, branchId: str
 
 export function requireFeature(resolved: ResolvedPermissions, feature: string): void {
   if (!resolved.features.has(feature)) {
-    throw new AppError(
-      'FEATURE_NOT_IN_PLAN',
-      'That feature is not included in your current plan.',
-    );
+    // Named, not generic. "That feature is not included" tells a gym owner
+    // nothing they can act on; "your plan does not include payroll" is a
+    // sentence they can take to the pricing page.
+    throw featureNotInPlan(feature);
   }
 }

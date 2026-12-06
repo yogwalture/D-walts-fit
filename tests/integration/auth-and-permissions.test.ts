@@ -757,8 +757,11 @@ describe('each seeded role resolves correctly through a real session', () => {
         denied: ['finance.payment.create', 'members.member.create'],
       },
       ACCOUNTANT: {
-        allowed: ['finance.report.read', 'staff.payroll.manage', 'finance.payment.refund'],
-        denied: ['attendance.checkin.create', 'members.member.create'],
+        allowed: ['finance.report.read', 'staff.salary.read', 'finance.payment.refund'],
+        // Payroll is a Professional feature and the demo gym is on Growth.
+        // The accountant's role grants it; the plan withholds it, which is a
+        // locked door rather than a dead end -- asserted below.
+        denied: ['attendance.checkin.create', 'members.member.create', 'staff.payroll.manage'],
       },
     };
 
@@ -790,5 +793,30 @@ describe('each seeded role resolves correctly through a real session', () => {
 
       await revokeSession(authDb, session.sessionId);
     }
+  });
+
+  it("tells an accountant on Growth that payroll is the plan's doing, not the role's", async () => {
+    const org = await db.organization.findUniqueOrThrow({ where: { slug: 'iron-temple' } });
+    const orgUser = await db.orgUser.findFirstOrThrow({
+      where: { organizationId: org.id, role: { key: 'ACCOUNTANT' } },
+      select: { userId: true },
+    });
+
+    const session = await createSession(authDb, {
+      userId: orgUser.userId,
+      organizationId: org.id,
+      type: 'WEB',
+    });
+    const { actor, view } = await resolveSession(authDb, session.token);
+
+    // "Your role does not allow this" is a dead end; "your plan does not
+    // include this" is a sale. The two must not be collapsed, and the
+    // sidebar reads lockedByPlan to decide between hiding an item and
+    // showing it with a lock on it.
+    expect(can(actor.permissions, 'staff.payroll.manage')).toBe(false);
+    expect(actor.permissions.lockedByPlan['staff.payroll.manage']).toBe('payroll');
+    expect(view.planLocked?.['staff.payroll.read']).toBe('payroll');
+
+    await revokeSession(authDb, session.sessionId);
   });
 });

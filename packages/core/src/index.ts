@@ -22,6 +22,7 @@ export * from './org/provisioning';
 export * from './org/staff';
 export * from './staff/service';
 export * from './staff/attendance';
+export * from './staff/payroll';
 export * from './platform/console';
 export * from './platform/plan-features';
 export * from './platform/subscriptions';

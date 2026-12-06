@@ -7,6 +7,7 @@ import {
   type ResolvedPermissions,
 } from '../rbac/engine';
 import { allocateInvoiceNumber, allocateReceiptNumber } from '../shared/sequences';
+import { DISCOUNT_SELECT, resolveDiscount, type DiscountRow } from './discounts';
 import {
   addDays,
   endDateFor,
@@ -15,7 +16,7 @@ import {
   startOfDay,
   today,
 } from '../shared/dates';
-import { discountAmount, splitTax, toPaise, toRupees } from '../shared/money';
+import { splitTax, toPaise, toRupees } from '../shared/money';
 
 /**
  * The subscription engine.
@@ -147,56 +148,27 @@ export async function sellMembership(
     // --- money ------------------------------------------------------------
     const listPaise = toPaise(input.overridePrice ?? plan.price.toString());
 
-    let discountPaise = 0;
-    let discountId: string | null = null;
+    const resolved = resolveDiscount(
+      plan,
+      listPaise,
+      input.discountCode,
+      input.discountCode
+        ? ((await tx.discount.findFirst({
+            where: { code: input.discountCode, isActive: true },
+            select: DISCOUNT_SELECT,
+          })) as DiscountRow | null)
+        : null,
+    );
+    const discountPaise = resolved.discountPaise;
+    const discountId = resolved.discountId;
 
-    if (input.discountCode) {
-      if (!plan.discountAllowed) {
-        throw new AppError('VALIDATION_FAILED', 'This plan does not accept discounts.');
-      }
-      const discount = await tx.discount.findFirst({
-        where: { code: input.discountCode, isActive: true },
-        select: {
-          id: true,
-          discountType: true,
-          value: true,
-          maxDiscountAmount: true,
-          validFrom: true,
-          validUntil: true,
-          maxUses: true,
-          usedCount: true,
-          applicablePlanIds: true,
-        },
-      });
+    if (resolved.discountId) {
 
-      if (!discount) throw new AppError('NOT_FOUND', 'That discount code is not valid.');
-      const now = today();
-      if (discount.validFrom && now < discount.validFrom) {
-        throw new AppError('CONFLICT', 'That discount is not active yet.');
-      }
-      if (discount.validUntil && now > discount.validUntil) {
-        throw new AppError('CONFLICT', 'That discount has expired.');
-      }
-      if (discount.maxUses !== null && discount.usedCount >= discount.maxUses) {
-        throw new AppError('CONFLICT', 'That discount has been fully used.');
-      }
-      if (
-        discount.applicablePlanIds.length > 0 &&
-        !discount.applicablePlanIds.includes(plan.id)
-      ) {
-        throw new AppError('CONFLICT', 'That discount does not apply to this plan.');
-      }
-
-      discountPaise = discountAmount(
-        listPaise,
-        discount.discountType,
-        discount.value.toString(),
-        discount.maxDiscountAmount?.toString(),
-      );
-      discountId = discount.id;
-
+      // Counted here and nowhere else: quoting a price must never spend a
+      // coupon, or a receptionist comparing two plans at the desk would burn
+      // a single-use code without selling anything.
       await tx.discount.update({
-        where: { id: discount.id },
+        where: { id: resolved.discountId },
         data: { usedCount: { increment: 1 } },
       });
     }

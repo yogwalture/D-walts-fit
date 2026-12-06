@@ -109,6 +109,7 @@ const NAVIGATION: NavSection[] = [
     items: [
       { href: '/staff', label: 'Team', permission: 'staff.profile.read', built: true },
       { href: '/staff/rota', label: 'Rota', permission: 'staff.attendance.read', built: true },
+      { href: '/staff/payroll', label: 'Payroll', permission: 'staff.payroll.read', built: true },
       {
         href: '/fitness/workout-plans',
         label: 'Workouts',

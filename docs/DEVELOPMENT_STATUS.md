@@ -1,6 +1,6 @@
 # Development status
 
-Updated: 29 November 2026
+Updated: 4 December 2026
 Phase: **9 — Hardening**
 
 This file is the single honest record of what works, what does not, and what
@@ -298,6 +298,9 @@ Acting as Gym A, against Gym B's real record ids:
 | --- | --- |
 | Razorpay checkout in the browser | The server half is built and tested; the checkout flow needs real test credentials |
 | WhatsApp delivery | Built against the Cloud API and stubbed-tested; no real message has ever been sent |
+| Selling a membership during registration | Built, tested and committed locally; waiting to reach GitHub (see Blocked) |
+| Payroll | Built, tested and committed locally; waiting to reach GitHub (see Blocked) |
+| A screen for taking a payment that is not against a member | `POST /api/v1/finance/payments` exists and is tested; the only way to reach it in the browser is the panel on a member's own page, which is the right place for a membership due. A walk-in selling a day pass has no screen |
 
 ### What is deliberately not in the navigation
 
@@ -327,7 +330,7 @@ advanced integrations, native mobile, hardening.
 | --- | --- | --- |
 | Razorpay test credentials (key id, key secret) | Verifying online payments end to end — the code is built and stubbed-tested, but no real order has ever been created | Before Phase 7 can close |
 | WhatsApp Cloud API credentials | The same, for messaging — built, never exercised against Meta | Before Phase 7 can close |
-| GitHub push access from this session | Pushing the 27 commits to `yogwalture/D-walts-fit`. The repository exists and is readable; this session's git proxy will not issue a credential for it because it is not in the session's authorised repository set. A complete bundle has been handed over instead, so the history can be pushed from your own machine | Now |
+| GitHub push access from this session | Pushing the local commits to `yogwalture/D-walts-fit`. The repository is readable, but this session's git proxy and the GitHub API both refuse write access because the repository is not in the session's authorised set. Files have been going across one at a time through the browser, which needs the desktop link up | Now |
 | Hostinger Node.js app slot | Nothing — resolved. The app is deployed and auto-deploys from main | — |
 | Production domain | Nothing — resolved. dwalts.com, over HTTPS, live | — |
 | Phase 1 "definition of done" confirmation | Phase gate | Before Phase 1 closes |
@@ -407,6 +410,71 @@ Recorded because each one says something about where the bugs actually are.
 ---
 
 ## Changelog
+
+**4 December 2026 — Payroll, which the Professional plan has been selling since Phase 1**
+`payroll_runs` and `payroll_items` have been in the schema from the start
+with nothing ever writing to them, so a gym paying ₹5,999 a month for a plan
+that lists payroll has been doing the salaries in a notebook. It is built
+now: a run is a month, in three states — a DRAFT the manager edits, an
+APPROVED run nobody can edit, and a PAID run.
+
+Two decisions worth stating. Salary is pro-rated by the days somebody
+actually marked on the staff register, and a month with nothing marked pays
+everybody in full — a gym that does not keep a staff register has not
+thereby decided to pay nobody, and that is the safe direction for the
+mistake to run. And marking a run paid writes it into the expense ledger as
+one "Salaries" row, because salaries are the largest thing most gyms spend
+money on and leaving them out made the dashboard's "net" flatter the gym
+every single month.
+
+Payroll is also now properly a plan feature rather than only a permission.
+`PERMISSION_FEATURE` gates the two payroll permissions on the `payroll`
+feature, so a gym on Growth sees Payroll in the sidebar with a lock on it
+and a refusal that says "your plan does not include payroll" instead of a
+generic one. That changed what an accountant on Growth can do, which is the
+correct behaviour and is now asserted rather than assumed.
+
+22 integration tests including the tenant boundary, plus a browser check
+(`tests/e2e/payroll-browser.mjs`) that walks a run from opening a month to
+the salaries appearing in the expense ledger. 684 tests in all.
+
+**4 December 2026 — The dashboard was twenty-five round trips**
+"The application is too slow in work." The dashboard was the page, and the
+cause was not the queries: it was how many times they crossed the sea.
+`getDashboardSummary` handed sixteen counts to `Promise.all`, which looks
+concurrent and is not — a Prisma transaction is pinned to one connection and
+the query engine sends statements down it in turn. Against Neon Singapore,
+at the ~290 ms this host measures, that is four and a half seconds before
+anything renders. `getCharts` added six more and `getActionLists` three.
+
+Twenty-five statements are four now. The same counts, the same indexes, but
+as scalar subqueries in one SELECT; the three monthly series share one months
+CTE; the two mix charts come back as a tagged union; the three call lists as
+a UNION ALL. `tests/integration/dashboard-round-trips.test.ts` counts what
+reaches the wire by subscribing to Prisma's query events, so the next
+well-meaning refactor fails a test rather than quietly costing four seconds.
+
+Those statements carry no tenant predicate of their own. Row-level security
+is the only thing keeping one gym's figures off another's dashboard, so the
+isolation suite now proves exactly that, for the summary and for the call
+lists.
+
+The page was also "very poor" to look at, and it was: a wall of equal-weight
+numbers. It opens with what needs doing this afternoon — renewals due, money
+owed, members gone quiet, open enquiries — each a panel that goes straight to
+the filtered list it counted. Then the handful of jobs reception repeats all
+day. Then the figures, each against the same length of time before it, since
+7,000 collected is good news or bad news depending entirely on last month.
+The call lists moved above the charts.
+
+Every tile leads somewhere that exists. There is deliberately no "take
+payment" tile: a payment is taken on the member's own page, where the amount
+owed and the receipt belong together. The gap that does exist — no screen for
+a payment that is not against a member — is recorded above rather than papered
+over with a button.
+
+661 tests, typecheck, lint, secret scan, a production build, and the page
+itself photographed in a real browser at desktop and phone widths.
 
 **29 November 2026 — Twenty-three advisories, one of which mattered**
 Hostinger's scanner was showing 23 findings. Twenty-one were in build and

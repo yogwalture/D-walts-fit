@@ -1,4 +1,5 @@
 import { withTenant } from '@gym/db';
+import { DISCOUNT_SELECT, resolveDiscount, type DiscountRow } from './discounts';
 import { AppError } from '../errors';
 import { writeAudit } from '../audit/log';
 import { requirePermission, type ResolvedPermissions } from '../rbac/engine';
@@ -267,22 +268,20 @@ export async function quotePlan(
 
     const listPaise = toPaise(input.overridePrice ?? plan.price.toString());
 
-    let discountPaise = 0;
-    if (input.discountCode && plan.discountAllowed) {
-      const discount = await tx.discount.findFirst({
-        where: { code: input.discountCode, isActive: true },
-        select: { discountType: true, value: true, maxDiscountAmount: true },
-      });
-      if (discount) {
-        const { discountAmount } = await import('../shared/money');
-        discountPaise = discountAmount(
-          listPaise,
-          discount.discountType,
-          discount.value.toString(),
-          discount.maxDiscountAmount?.toString(),
-        );
-      }
-    }
+    // The same rules the sale applies -- dates, usage caps, which plans the
+    // coupon covers. A quote that ignored them would promise a price the
+    // till then refused, which is how a member ends up arguing at the desk.
+    const { discountPaise } = resolveDiscount(
+      plan,
+      listPaise,
+      input.discountCode,
+      input.discountCode
+        ? ((await tx.discount.findFirst({
+            where: { code: input.discountCode, isActive: true },
+            select: DISCOUNT_SELECT,
+          })) as DiscountRow | null)
+        : null,
+    );
 
     const payable = listPaise - discountPaise;
     const tax = splitTax(payable, plan.taxRate, { inclusive: plan.priceIncludesTax });

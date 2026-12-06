@@ -108,6 +108,19 @@ export const sellMembershipInput = z.object({
   notes: z.string().trim().max(1000).optional(),
 });
 
+/**
+ * Asking the price without buying.
+ *
+ * The sale's own shape minus the member and the money: a quote is about the
+ * plan and the discount, and nothing it touches is written down.
+ */
+export const quoteMembershipInput = z.object({
+  planId: uuid,
+  startDate: isoDate.optional(),
+  discountCode: z.string().trim().max(40).optional(),
+  overridePrice: money.optional(),
+});
+
 export const freezeInput = z.object({
   subscriptionId: uuid,
   fromDate: isoDate,

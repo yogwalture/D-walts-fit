@@ -32,14 +32,28 @@ export function StatTile({
   value,
   hint,
   tone = 'default',
+  delta,
 }: {
   label: string;
   value: string | number;
   hint?: string;
   tone?: 'default' | 'warn' | 'good';
+  /**
+   * How the figure moved against the period before it.
+   *
+   * `percent` is null when there is nothing to compare against, and the
+   * tile then says so rather than claiming a number. `higherIsBetter` is
+   * false for the figures a gym wants going down — expenses, money owed —
+   * so the colour means "good" and "bad", never just "up" and "down".
+   */
+  delta?: { percent: number | null; label: string; higherIsBetter?: boolean };
 }) {
   const valueTone =
-    tone === 'warn' ? 'text-amber-700' : tone === 'good' ? 'text-emerald-700' : 'text-ink';
+    tone === 'warn'
+      ? 'text-amber-700 dark:text-amber-300'
+      : tone === 'good'
+        ? 'text-emerald-700 dark:text-emerald-300'
+        : 'text-ink';
 
   return (
     <div className="card p-5">
@@ -47,8 +61,140 @@ export function StatTile({
       <p className={`mt-2 text-3xl font-semibold tabular-nums tracking-tight ${valueTone}`}>
         {typeof value === 'number' ? value.toLocaleString('en-IN') : value}
       </p>
+      {delta && <Delta {...delta} />}
       {hint && <p className="mt-1 text-sm text-ink-subtle">{hint}</p>}
     </div>
+  );
+}
+
+function Delta({
+  percent,
+  label,
+  higherIsBetter = true,
+}: {
+  percent: number | null;
+  label: string;
+  higherIsBetter?: boolean;
+}) {
+  if (percent === null) {
+    return <p className="mt-1.5 text-sm text-ink-subtle">Nothing in {label} to compare</p>;
+  }
+
+  if (percent === 0) {
+    return <p className="mt-1.5 text-sm text-ink-subtle">Level with {label}</p>;
+  }
+
+  const up = percent > 0;
+  const good = up === higherIsBetter;
+  const colour = good
+    ? 'text-emerald-700 dark:text-emerald-400'
+    : 'text-rose-700 dark:text-rose-400';
+
+  return (
+    <p className={`mt-1.5 flex items-center gap-1 text-sm font-medium ${colour}`}>
+      <span aria-hidden="true">{up ? '\u2191' : '\u2193'}</span>
+      <span>
+        {Math.abs(percent)}%{' '}
+        <span className="font-normal text-ink-subtle">vs {label}</span>
+      </span>
+    </p>
+  );
+}
+
+const ACTION_TONES = {
+  warn: {
+    panel:
+      'border-amber-200 bg-amber-50 hover:bg-amber-100 dark:border-amber-500/30 dark:bg-amber-500/10 dark:hover:bg-amber-500/15',
+    figure: 'text-amber-800 dark:text-amber-200',
+    body: 'text-amber-900/70 dark:text-amber-200/70',
+  },
+  danger: {
+    panel:
+      'border-rose-200 bg-rose-50 hover:bg-rose-100 dark:border-rose-500/30 dark:bg-rose-500/10 dark:hover:bg-rose-500/15',
+    figure: 'text-rose-800 dark:text-rose-200',
+    body: 'text-rose-900/70 dark:text-rose-200/70',
+  },
+  info: {
+    panel:
+      'border-sky-200 bg-sky-50 hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-500/10 dark:hover:bg-sky-500/15',
+    figure: 'text-sky-800 dark:text-sky-200',
+    body: 'text-sky-900/70 dark:text-sky-200/70',
+  },
+  calm: {
+    panel: 'border-line bg-surface hover:bg-surface-muted',
+    figure: 'text-ink',
+    body: 'text-ink-muted',
+  },
+} as const;
+
+/**
+ * One thing that needs doing, as a panel you can tap.
+ *
+ * The dashboard's figures tell an owner how the month went. These tell them
+ * what to do about it this afternoon, so each one carries a count and goes
+ * straight to the list it counted — never to a page where the filter has to
+ * be set again by hand.
+ */
+export function ActionCard({
+  count,
+  title,
+  description,
+  href,
+  tone = 'calm',
+}: {
+  count: string | number;
+  title: string;
+  description: string;
+  href: string;
+  tone?: keyof typeof ACTION_TONES;
+}) {
+  const style = ACTION_TONES[tone] ?? ACTION_TONES.calm;
+
+  return (
+    <Link
+      href={href}
+      className={`block rounded-card border p-5 transition-colors ${style.panel}`}
+    >
+      <p className={`text-4xl font-semibold tabular-nums tracking-tight ${style.figure}`}>
+        {typeof count === 'number' ? count.toLocaleString('en-IN') : count}
+      </p>
+      <p className={`mt-2 text-base font-semibold ${style.figure}`}>{title}</p>
+      <p className={`mt-0.5 text-sm ${style.body}`}>{description}</p>
+    </Link>
+  );
+}
+
+/**
+ * The handful of things reception does all day, one tap from the dashboard.
+ *
+ * Every one of these is a route that exists. A tile that leads nowhere is
+ * worse than no tile: it teaches the person using it to distrust the rest.
+ */
+export function QuickActions({
+  actions,
+}: {
+  actions: Array<{ href: string; label: string; hint?: string }>;
+}) {
+  if (actions.length === 0) return null;
+
+  return (
+    <nav aria-label="Quick actions">
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {actions.map((action) => (
+          <li key={action.href}>
+            <Link
+              href={action.href}
+              className="flex h-full flex-col justify-center rounded-card border border-line bg-surface px-4 py-3 text-center transition-colors hover:border-accent hover:bg-accent-soft"
+            >
+              <span className="text-base font-semibold text-ink">{action.label}</span>
+              {action.hint && (
+                <span className="mt-0.5 text-sm text-ink-muted">{action.hint}</span>
+              )}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 

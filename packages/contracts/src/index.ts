@@ -12,3 +12,4 @@ export * from './reports';
 export * from './comms';
 export * from './portal';
 export * from './billing';
+export * from './payroll';

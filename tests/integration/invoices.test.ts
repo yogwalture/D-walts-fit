@@ -108,10 +108,14 @@ beforeAll(async () => {
   });
   memberId = member.id;
 
+  // Dated from today rather than written into the calendar. With a fixed
+  // start date an annual membership slowly runs down, and the assertions
+  // below about how much of it is left began to be false a few months
+  // after they were written -- a test that fails by sitting still.
   const sale = await sellMembership(ctx, owner, {
     memberId,
     planId,
-    startDate: '2026-11-17',
+    startDate: isoDay(new Date()),
     payment: { amount: '10000.00', method: 'UPI', referenceNumber: '432198765432' },
   });
   invoiceId = sale.invoiceId;
@@ -126,6 +130,10 @@ afterAll(async () => {
 // =========================================================================
 //  Amounts in words — an Indian invoice carries them
 // =========================================================================
+
+/** Dates the tests reason about, always relative to the day they run. */
+const isoDay = (date: Date) => date.toISOString().slice(0, 10);
+const daysFromNow = (days: number) => new Date(Date.now() + days * 86_400_000);
 
 describe('amounts in words', () => {
   it('groups in lakh and crore, not millions', () => {
@@ -445,8 +453,8 @@ describe('listing subscriptions', () => {
 
     await freezeSubscription(ctx, owner, {
       subscriptionId,
-      fromDate: '2026-12-01',
-      toDate: '2026-12-07',
+      fromDate: isoDay(daysFromNow(20)),
+      toDate: isoDay(daysFromNow(26)),
       reason: 'Travelling',
     });
 
