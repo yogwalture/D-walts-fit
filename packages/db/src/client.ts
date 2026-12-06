@@ -17,10 +17,14 @@ const globalForPrisma = globalThis as unknown as {
 export function createBaseClient(url?: string): PrismaClient {
   return new PrismaClient({
     datasources: url ? { db: { url } } : undefined,
+    // Query events everywhere but production: development reads them in the
+    // console, and the round-trip tests count them. Events cost nothing
+    // when nobody subscribes, and production keeps them off so a statement
+    // carrying a member's phone number is never handed to a log sink.
     log:
-      process.env.NODE_ENV === 'development'
-        ? [{ emit: 'event', level: 'query' }, 'warn', 'error']
-        : ['warn', 'error'],
+      process.env.NODE_ENV === 'production'
+        ? ['warn', 'error']
+        : [{ emit: 'event', level: 'query' }, 'warn', 'error'],
   });
 }
 
