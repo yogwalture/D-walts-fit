@@ -1,6 +1,6 @@
 # Development status
 
-Updated: 4 December 2026
+Updated: 6 December 2026
 Phase: **9 — Hardening**
 
 This file is the single honest record of what works, what does not, and what
@@ -410,6 +410,52 @@ Recorded because each one says something about where the bugs actually are.
 ---
 
 ## Changelog
+
+**6 December 2026 — Eight round trips to find out who is asking**
+The dashboard fix went live and the application still lagged, because the
+dashboard was only the worst case of a problem every page had. Resolving a
+session — who you are, which gym, what your role allows, what your plan
+includes — was eight sequential round trips: the session row, then the
+nested user (Prisma fetches a nested select with a second query, so
+`session.user` cost a trip of its own), then the memberships with two more
+for their nested role and organization, then a tenant block that handed
+four queries to `Promise.all` inside one transaction, which serialises.
+
+Measured against production rather than guessed: `/api/health` reports the
+real figure, and it is **306 ms warm, 2.2 s when Neon has scaled to zero**.
+Eight trips at 306 ms is 2.4 seconds before any page had begun its own work.
+
+It is three now. The session and user join in one statement — they sit
+outside row-level security by design, being read before any tenant is
+known. The memberships are one statement. The tenant reads — role,
+branches, overrides, gym, branding, member record, plan — are one statement
+hanging off a `me` CTE, and the memberships and tenant reads now run at the
+same time as each other rather than one after the other, which is what the
+`me` CTE is for: the membership and suspension checks moved inside the
+query instead of gating it. They are not weaker for it. The org_users row
+must be ACTIVE and undeleted, and every other piece is conditional on it
+existing, so a revoked membership returns nothing at all rather than a
+gym's name.
+
+`tests/integration/session-round-trips.test.ts` counts what reaches the
+wire. 689 tests.
+
+### What is left, and what it costs
+
+Two causes of lag remain and neither is a code problem.
+
+**~306 ms per round trip.** The application runs on Hostinger in India; the
+database is Neon in Singapore. That is the distance. It only comes down by
+moving one closer to the other — a host in Singapore, or a database with an
+Indian region (Neon has none; Supabase, AWS and DigitalOcean all do). Both
+are paid decisions.
+
+**~2.2 s on the first request after a quiet spell.** Neon's free plan
+scales the database to zero when idle and the next request pays the wake-up.
+A keep-alive ping cannot fix this on the free plan: it allows 100 compute
+hours a month against the 744 hours in one, so keeping it warm through
+opening hours would exhaust the quota in days. Neon's paid tier with
+always-on compute is the fix.
 
 **4 December 2026 — Payroll, which the Professional plan has been selling since Phase 1**
 `payroll_runs` and `payroll_items` have been in the schema from the start
