@@ -93,6 +93,8 @@ only when real credentials have been used and a real call has succeeded.
 | Action lists | Expiring soon, money owed, gone quiet — who to ring, not just how the month went |
 | **Phase 2 operations suite — 54 tests** | **Against real PostgreSQL, on the application role** |
 | **Contract suite — 10 tests** | **Contract enums compared against Prisma's generated enums, so they cannot drift** |
+| Navigation on a phone | Bottom tab bar plus a full-menu sheet below 1024px; **all 25 menu items and 4 tabs followed in a real browser at 390px, every one landing on a page that renders** |
+| Tap targets | Measured, not eyeballed: the mobile browser walk fails on any target under 44px |
 | **Phase 2 browser suite — 64 checks** | **Playwright: registration, plan, sale, check-in, payment, dashboard, edit, invoices, PDF, freeze — zero console errors** |
 | GST tax invoice as a PDF | Rendered with pdfkit, no headless browser — Hostinger has no Chrome. Carries GSTIN, place of supply, HSN/SAC, taxable value, the CGST/SGST split and the amount in words |
 | The rupee sign actually prints | DejaVu Sans subsetted to 30 KB and inlined; pdfkit's built-in Helvetica has no ₹ and would render every amount as a hollow box |
@@ -410,6 +412,47 @@ Recorded because each one says something about where the bugs actually are.
 ---
 
 ## Changelog
+
+**7 December 2026 — The phone had no navigation at all**
+
+Below 1024px the application had no way to get anywhere. The sidebar is
+`hidden lg:flex` and nothing replaced it, so whoever opened the dashboard
+on their phone could reach exactly one page: the one they landed on. Every
+page rendered, 697 tests passed, and the product was unusable on the
+device the front desk actually holds. Nothing failed, which is why it
+survived this long.
+
+There is now a bottom tab bar on every gym screen under a laptop — Home,
+Members, Check in, Money, and a More button that opens the full menu as a
+sheet. The sheet carries every section the signed-in role may open,
+plan-locked ones included and marked, so nothing reachable on a laptop is
+unreachable on a phone. **All 25 menu items and all 4 tabs were followed in
+a real browser at 390px: every one lands on a page that renders, and the
+tab for the page you are on marks itself current.**
+
+The dashboard's running order now differs by screen. On a laptop the
+figures still lead, because four numbers across read in one glance. On a
+phone that was two screens of scrolling before anything you could act on,
+so there the order is act, then chase, then read: quick actions, what needs
+you, and the figures after. Same markup and the same data — only the order
+moves, and the laptop layout was measured afterwards to confirm it had not
+shifted.
+
+Everything a thumb has to hit was measured rather than eyeballed. The
+browser walk reports any target under 44px by name and size; it found six
+at 40px and a close button at 32px, which are now 44. The call list's
+three actions were small text buttons huddled at the end of a name — on a
+phone they are a row of equal thirds with visible borders, because a touch
+screen has no hover to reveal what is tappable.
+
+Two bugs the walk caught that review had not. **Tapping the page you are
+already on left the menu stuck open** — the sheet closed on a route
+change, and tapping the current route changes nothing; every link now
+closes it on its own tap. And `attendance.checkin.read` was written into
+the new tab bar, which is not a permission that exists: the Check in tab
+would have been invisible to every role, for ever, with nothing failing
+anywhere. A test now checks every navigation permission against the
+registry and every link against the routes on disk.
 
 **7 December 2026 — A dashboard you can work from, and the app offered on the front page**
 The dashboard was rebuilt rather than adjusted. Bright and spacious was the
