@@ -28,6 +28,17 @@ export interface Row {
 
 export type ListKey = 'expiring' | 'overdue' | 'quiet';
 
+/**
+ * The three buttons on a row, sized for a thumb.
+ *
+ * On a phone they are a row of equal thirds, 44px tall, with a visible
+ * border: a touch screen has no hover, so a tappable thing has to look
+ * tappable standing still. On a laptop they shrink back to quiet text
+ * buttons at the end of the name, which is what a pointer wants.
+ */
+const ACTION =
+  'flex min-h-11 flex-1 items-center justify-center rounded-control border border-line px-3 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink active:bg-surface-muted sm:min-h-0 sm:flex-none sm:border-transparent sm:px-2.5 sm:py-1.5';
+
 const rupees = (amount: unknown): string =>
   `₹${Number(amount ?? 0).toLocaleString('en-IN', {
     minimumFractionDigits: 2,
@@ -69,7 +80,11 @@ export function CallList({
           Who to call
         </h2>
 
-        <div role="tablist" aria-label="Which list" className="flex flex-wrap gap-1">
+        <div
+          role="tablist"
+          aria-label="Which list"
+          className="-mx-1 flex w-full gap-1 overflow-x-auto px-1 pb-1 sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+        >
           {visible.map((option) => {
             const on = option.key === tab.key;
             const count = lists[option.key].length;
@@ -80,10 +95,10 @@ export function CallList({
                 type="button"
                 aria-selected={on}
                 onClick={() => setActive(option.key)}
-                className={`rounded-control px-3 py-1.5 text-sm font-medium transition-colors ${
+                className={`min-h-11 shrink-0 rounded-control px-3.5 text-sm font-medium transition-colors sm:min-h-0 sm:py-1.5 ${
                   on
                     ? 'bg-accent-soft text-accent'
-                    : 'text-ink-muted hover:bg-surface-muted hover:text-ink'
+                    : 'text-ink-muted hover:bg-surface-muted hover:text-ink active:bg-surface-muted'
                 }`}
               >
                 {option.label}
@@ -146,8 +161,8 @@ function CallRow({
   }
 
   return (
-    <li className="py-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+    <li className="py-4 sm:py-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           <Link
             href={`/members/${row.id}`}
@@ -166,11 +181,8 @@ function CallRow({
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-1.5">
-          <a
-            href={`tel:+91${row.phone}`}
-            className="rounded-control px-2.5 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink"
-          >
+        <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:gap-1.5">
+          <a href={`tel:+91${row.phone}`} className={ACTION}>
             Call
           </a>
           <a
@@ -178,7 +190,7 @@ function CallRow({
             target="_blank"
             rel="noopener noreferrer"
             title="Opens WhatsApp with a draft — you send it"
-            className="rounded-control px-2.5 py-1.5 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink"
+            className={ACTION}
           >
             WhatsApp
           </a>
@@ -187,7 +199,7 @@ function CallRow({
               type="button"
               onClick={() => setCollecting((open) => !open)}
               aria-expanded={collecting}
-              className="rounded-control bg-accent-soft px-2.5 py-1.5 text-sm font-medium text-accent transition-colors hover:brightness-95"
+              className={`${ACTION} border-transparent bg-accent-soft text-accent hover:brightness-95 active:brightness-95 sm:border-transparent`}
             >
               {collecting ? 'Cancel' : 'Collect'}
             </button>
@@ -265,7 +277,7 @@ function CollectPanel({
 
   return (
     <div className="mt-3 flex flex-wrap items-end gap-3 rounded-card bg-surface-muted p-3">
-      <div>
+      <div className="flex-1 sm:flex-none">
         <label className="label text-xs" htmlFor={`amount-${memberId}`}>
           Amount
         </label>
@@ -275,11 +287,11 @@ function CollectPanel({
           inputMode="decimal"
           value={amount}
           onChange={(event) => setAmount(event.target.value)}
-          className="input mt-1 w-28 text-right tabular-nums"
+          className="input mt-1 w-full text-right tabular-nums sm:w-28"
         />
       </div>
 
-      <div>
+      <div className="flex-1 sm:flex-none">
         <label className="label text-xs" htmlFor={`method-${memberId}`}>
           Method
         </label>
@@ -287,7 +299,7 @@ function CollectPanel({
           id={`method-${memberId}`}
           value={method}
           onChange={(event) => setMethod(event.target.value as (typeof METHODS)[number])}
-          className="input mt-1 w-36"
+          className="input mt-1 w-full sm:w-36"
         >
           {METHODS.map((value) => (
             <option key={value} value={value}>
@@ -297,7 +309,12 @@ function CollectPanel({
         </select>
       </div>
 
-      <button type="button" className="btn-primary" onClick={submit} disabled={busy}>
+      <button
+        type="button"
+        className="btn-primary min-h-11 w-full sm:min-h-0 sm:w-auto"
+        onClick={submit}
+        disabled={busy}
+      >
         {busy ? 'Recording…' : 'Record payment'}
       </button>
 
