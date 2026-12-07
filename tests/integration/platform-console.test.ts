@@ -230,12 +230,19 @@ describe('the boundary between our console and their data', () => {
 
 // =========================================================================
 
+/**
+ * The call list is capped at fifty, so these ask for two hundred.
+ *
+ * Without that, a machine that has accumulated more than fifty gyms on
+ * trial pushes each test's own gym off the end of the list, and the
+ * failure reads as a bug in the code rather than a crowded fixture.
+ */
 describe('who needs a call today', () => {
   it('lists a trial about to end, with somebody to ring', async () => {
     const gym = await freshGym('Deciding');
     await setSubscription(gym.organizationId, { trialEndsAt: new Date(Date.now() + 3 * DAY) });
 
-    const list = await gymsNeedingAttention(staffUserId);
+    const list = await gymsNeedingAttention(staffUserId, { limit: 200 });
     const row = list.find((item) => item.organizationId === gym.organizationId);
 
     expect(row).toBeDefined();
@@ -253,7 +260,7 @@ describe('who needs a call today', () => {
     const gym = await freshGym('Happy');
     await setSubscription(gym.organizationId, { trialEndsAt: new Date(Date.now() + 25 * DAY) });
 
-    const list = await gymsNeedingAttention(staffUserId);
+    const list = await gymsNeedingAttention(staffUserId, { limit: 200 });
 
     expect(list.find((item) => item.organizationId === gym.organizationId)).toBeUndefined();
   });
@@ -266,7 +273,7 @@ describe('who needs a call today', () => {
       graceUntil: new Date(Date.now() + 4 * DAY),
     });
 
-    const row = (await gymsNeedingAttention(staffUserId)).find(
+    const row = (await gymsNeedingAttention(staffUserId, { limit: 200 })).find(
       (item) => item.organizationId === gym.organizationId,
     );
 
@@ -283,7 +290,7 @@ describe('who needs a call today', () => {
       graceUntil: new Date(Date.now() - 9 * DAY),
     });
 
-    const row = (await gymsNeedingAttention(staffUserId)).find(
+    const row = (await gymsNeedingAttention(staffUserId, { limit: 200 })).find(
       (item) => item.organizationId === gym.organizationId,
     );
 
@@ -306,7 +313,7 @@ describe('who needs a call today', () => {
       graceUntil: new Date(Date.now() - 20 * DAY),
     });
 
-    const list = await gymsNeedingAttention(staffUserId);
+    const list = await gymsNeedingAttention(staffUserId, { limit: 200 });
     const positionOf = (id: string) => list.findIndex((item) => item.organizationId === id);
 
     expect(positionOf(tomorrow.organizationId)).toBeLessThan(positionOf(gone.organizationId));

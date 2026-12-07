@@ -411,6 +411,45 @@ Recorded because each one says something about where the bugs actually are.
 
 ## Changelog
 
+**7 December 2026 — A dashboard you can work from, and the app offered on the front page**
+The dashboard was rebuilt rather than adjusted. Bright and spacious was the
+brief: the headline figures sit on open space under a thin rule instead of
+inside cards, because a figure in a box reads as one of several boxes and a
+figure with air around it reads as a figure.
+
+It is interactive in the three ways that earn it. **Changing the range no
+longer reloads the page** — the server still renders the first view in
+full, which is what keeps first paint fast against a database in
+Singapore, and every change after that fetches the three endpoints in
+parallel and swaps the numbers in place. Out-of-order answers are
+discarded, so a slow reply for a range nobody is looking at cannot land on
+top of a fast one for the range they are. **One chart replaces three**,
+switchable between collected, visits and new members, with the exact
+figure on hover — three static charts ask the reader to compare shapes
+across three sets of axes, which nobody does. And **the call list acts**:
+call, WhatsApp, or take the payment inline without opening the member's
+page first. The WhatsApp button opens a draft for a person to send; it
+sends nothing by itself, which is the only kind of WhatsApp this product
+does outside the official Business API.
+
+The comparison labels were rewritten along the way. "the previous 251
+days" is arithmetically true of a financial year to date and nobody has
+ever said it; past a quarter the exact count is noise, so it is now "the
+year before", "the month before" and so on.
+
+**The front page now offers the app.** A section at the bottom with a real
+install button on Android — it catches `beforeinstallprompt` and does the
+whole job in one tap — and, on iPhone, the Share-menu steps written out,
+because Safari exposes no API and a button that cannot work is worse than
+instructions that can.
+
+### Noted, not fixed
+Four links on the front page lead nowhere: `/pricing`, `/privacy-policy`,
+`/terms` and `/contact`. None of those pages exist. "See pricing" sits
+next to "Start free trial" as a primary call to action. The pricing page
+can be built from the real plan rows; the legal pages are documents that
+want a human author rather than an invented draft.
+
 **7 December 2026 — The app could not be installed, and nothing said so**
 The member app has been a progressive web app since it was built: a
 manifest, a service worker that caches the shell for a basement gym with no

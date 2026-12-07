@@ -185,6 +185,22 @@ interface SummaryRow {
   prev_new_members: string;
 }
 
+/**
+ * What the comparison is against, in words a person would use.
+ *
+ * "the previous 251 days" is arithmetically true of a financial year to
+ * date and nobody has ever said it. Past a quarter the exact count stops
+ * being informative and starts being noise.
+ */
+function previousLabel(days: number): string {
+  if (days === 1) return 'the day before';
+  if (days === 7) return 'the week before';
+  if (days >= 28 && days <= 31) return 'the month before';
+  if (days <= 92) return `the previous ${days} days`;
+  if (days >= 330) return 'the year before';
+  return 'the same stretch before';
+}
+
 const isoDay = (day: Date): string => day.toISOString().slice(0, 10);
 
 /**
@@ -412,7 +428,7 @@ export async function getDashboardSummary(
         renewalRate: dueForRenewal === 0 ? 0 : Math.round((renewals / dueForRenewal) * 100),
       },
       previous: {
-        label: days === 1 ? 'the day before' : `the previous ${days} days`,
+        label: previousLabel(days),
         collected: toRupees(toPaise(row.prev_collected)),
         expenses: toRupees(toPaise(row.prev_expenses)),
         attendance: count(row.prev_attendance),

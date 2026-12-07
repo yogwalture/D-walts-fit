@@ -134,7 +134,9 @@ describe('the dashboard is one round trip per section, not sixteen', () => {
       getDashboardSummary(ctx, owner, { range: 'last30' }),
     );
 
-    expect(result.previous.label).toBe('the previous 30 days');
+    // Named rather than counted past a week: "the previous 251 days" is
+    // arithmetically true of a financial year to date and nobody says it.
+    expect(result.previous.label).toBe('the month before');
     expect(result.previous).toHaveProperty('collected');
     expect(result.previous).toHaveProperty('attendance');
   });
