@@ -73,7 +73,7 @@ async function smallTargets() {
     for (const el of document.querySelectorAll('a[href], button, select, [role="tab"]')) {
       const box = el.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) continue; // not rendered
-      const style = getComputedStyle(el);
+      const style = window.getComputedStyle(el);
       if (style.visibility === 'hidden' || style.display === 'none') continue;
       // A link inside a paragraph of text is not a tap target to size.
       if (el.tagName === 'A' && el.closest('p') && box.height < 30) continue;
@@ -266,13 +266,13 @@ for (let i = 0; i < chartButtons; i += 1) {
 // Changing the range must not reload the page.
 const marked = await page.evaluate(() => {
   window.__stayed = true;
-  return performance.getEntriesByType('navigation').length;
+  return window.performance.getEntriesByType('navigation').length;
 });
 await page.selectOption('select[aria-label="Date range"]', 'thisMonth');
 await page.waitForTimeout(1500);
 const stayed = await page.evaluate(() => ({
   same: window.__stayed === true,
-  navs: performance.getEntriesByType('navigation').length,
+  navs: window.performance.getEntriesByType('navigation').length,
   url: window.location.search,
 }));
 check(
