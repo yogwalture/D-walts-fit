@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { getSession } from '@/lib/current-session';
+import { InstallApp } from './install-app';
 
 export const dynamic = 'force-dynamic';
 
@@ -86,7 +87,7 @@ export default async function HomePage() {
           </p>
         </section>
 
-        <section className="mx-auto max-w-6xl px-4 pb-24 lg:px-6">
+        <section className="mx-auto max-w-6xl px-4 pb-20 lg:px-6">
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {FEATURES.map((feature) => (
               <article key={feature.title} className="card p-5">
@@ -96,6 +97,7 @@ export default async function HomePage() {
             ))}
           </div>
         </section>
+        <InstallApp />
       </main>
 
       <footer className="border-t border-line bg-surface">
