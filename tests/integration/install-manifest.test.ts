@@ -103,6 +103,21 @@ describe('the install manifest', () => {
     ).toBe(false);
   });
 
+  it('offers the app from the bottom of the front page', () => {
+    // A progressive web app that nobody is told about is a web page. The
+    // front page is where a gym owner sends a member, so the install
+    // section lives there, below the features.
+    const front = readFileSync(join(APP_DIR, '(marketing)/page.tsx'), 'utf8');
+    expect(front).toContain('InstallApp');
+
+    const section = readFileSync(join(APP_DIR, '(marketing)/install-app.tsx'), 'utf8');
+    // Android can be offered one tap; iPhone has no such API and must be
+    // told to use the Share menu. Both paths have to be there.
+    expect(section).toContain('beforeinstallprompt');
+    expect(section).toContain('Add to Home Screen');
+    expect(section).toContain('/my');
+  });
+
   it('points every shortcut at a page the member app actually has', async () => {
     const manifest = await (await manifestRoute()).json();
     const pages = join(process.cwd(), 'apps/web/app/(member)');
