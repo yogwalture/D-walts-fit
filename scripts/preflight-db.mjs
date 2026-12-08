@@ -53,7 +53,29 @@ function parsed(connection) {
     user: decodeURIComponent(u.username),
     password: decodeURIComponent(u.password),
     database: u.pathname.replace(/^\//, ''),
+    // psql is invoked with flags rather than the URL, so an sslmode asked
+    // for in the connection string would otherwise be dropped on the floor
+    // and the checks would run under psql's default instead of the one
+    // production actually uses.
+    sslmode: u.searchParams.get('sslmode') ?? undefined,
   };
+}
+
+/** psql's own view of the connection it opened, which is the client end of it. */
+function conninfo(connection) {
+  const c = parsed(connection);
+  return execFileSync(
+    'psql',
+    ['-h', c.host, '-p', c.port, '-U', c.user, '-d', c.database, '-c', '\\conninfo'],
+    {
+      env: {
+        ...process.env,
+        PGPASSWORD: c.password,
+        ...(c.sslmode ? { PGSSLMODE: c.sslmode } : {}),
+      },
+      encoding: 'utf8',
+    },
+  );
 }
 
 /** One query, one row per line, columns separated by | — no credentials echoed. */
@@ -63,7 +85,14 @@ function ask(connection, sql) {
     'psql',
     ['-h', c.host, '-p', c.port, '-U', c.user, '-d', c.database,
      '-v', 'ON_ERROR_STOP=1', '-At', '-F', '|', '-c', sql],
-    { env: { ...process.env, PGPASSWORD: c.password }, encoding: 'utf8' },
+    {
+      env: {
+        ...process.env,
+        PGPASSWORD: c.password,
+        ...(c.sslmode ? { PGSSLMODE: c.sslmode } : {}),
+      },
+      encoding: 'utf8',
+    },
   );
   return out.trim() === '' ? [] : out.trim().split('\n').map((line) => line.split('|'));
 }
@@ -222,21 +251,42 @@ check('migrations are all applied, and none failed', () => {
 });
 
 check('connections are encrypted in transit', () => {
-  const rows = ask(APP, 'SELECT ssl FROM pg_stat_ssl WHERE pid = pg_backend_pid()');
-  if (rows.length === 0 || rows[0][0] !== 't') {
-    // Localhost is fine unencrypted; a remote managed database is not.
-    const host = parsed(APP).host;
-    if (host === 'localhost' || host === '127.0.0.1' || host === '::1') {
-      notes.push('TLS not in use, but the database is local — fine for development.');
-      return 'skipped (local database)';
-    }
-    throw new Error(
-      `the connection to ${host} is not using TLS. Add sslmode=require to the ` +
-        'connection string; member health declarations and staff salaries cross ' +
-        'this link.',
-    );
+  /**
+   * Measured at the client, because that is the link that crosses the
+   * internet.
+   *
+   * This used to ask Postgres about its own socket, via pg_stat_ssl. On a
+   * managed provider that answers the wrong question: the TLS session is
+   * terminated by a proxy in front of the database, so Postgres reports an
+   * unencrypted socket between that proxy and itself while the connection
+   * that actually leaves the building is encrypted. Neon does this for
+   * every connection, pooled or direct, and documents that pg_stat_ssl
+   * will read false because of it.
+   *
+   * So the check failed on a database that was never in danger -- and a
+   * check that cries wolf on a correct setup is worse than no check, since
+   * the next genuine failure is the one nobody believes. psql reports the
+   * end it holds, which is the end we care about.
+   */
+  const host = parsed(APP).host;
+  const info = conninfo(APP);
+
+  if (/SSL connection/i.test(info)) {
+    const protocol = (info.match(/protocol:\s*([^,)]+)/) ?? [])[1];
+    return protocol ? `TLS in use — ${protocol.trim()}` : 'TLS in use';
   }
-  return 'TLS in use';
+
+  // Localhost is fine unencrypted; a remote managed database is not.
+  if (host === 'localhost' || host === '127.0.0.1' || host === '::1') {
+    notes.push('TLS not in use, but the database is local — fine for development.');
+    return 'skipped (local database)';
+  }
+
+  throw new Error(
+    `the connection to ${host} is not encrypted. Add sslmode=verify-full to the ` +
+      'connection string; member health declarations and staff salaries cross ' +
+      'this link.',
+  );
 });
 
 console.log('');
