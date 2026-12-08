@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ExerciseCoaching } from '@/components/exercise-coaching';
 
 /**
  * Browsing a few hundred exercises on a phone.
@@ -19,6 +20,12 @@ export interface Exercise {
   difficulty: string;
   instructions: string | null;
   cautions: string | null;
+  dos: string[];
+  donts: string[];
+  /** The clip that ships with the product, the same for every gym. */
+  coachVideoUrl: string | null;
+  /** This gym's own footage, which it may add to any exercise it can see. */
+  gymClip: { id: string; url: string; title: string | null } | null;
   /** True when this gym wrote it, false when it came with the product. */
   isOwn: boolean;
 }
@@ -145,7 +152,7 @@ export function ExerciseLibrary({
                   </span>
                 </summary>
 
-                <div className="space-y-3 border-t border-line px-4 py-3.5">
+                <div className="space-y-3.5 border-t border-line px-4 py-3.5">
                   {exercise.instructions && (
                     <p className="text-base leading-relaxed text-ink-muted">{exercise.instructions}</p>
                   )}
@@ -155,9 +162,17 @@ export function ExerciseLibrary({
                       {exercise.cautions}
                     </p>
                   )}
-                  {!exercise.instructions && !exercise.cautions && (
-                    <p className="text-sm text-ink-subtle">No coaching notes on this one yet.</p>
-                  )}
+
+                  <ExerciseCoaching coaching={exercise} />
+
+                  {!exercise.instructions &&
+                    !exercise.cautions &&
+                    exercise.dos.length === 0 &&
+                    exercise.donts.length === 0 && (
+                      <p className="text-sm text-ink-subtle">No coaching notes on this one yet.</p>
+                    )}
+
+                  {canManage && <ClipControl exercise={exercise} />}
                 </div>
               </details>
             </li>
@@ -276,6 +291,144 @@ function AddExercise({ groups, onClose }: { groups: string[]; onClose: () => voi
           {busy ? 'Saving…' : 'Save exercise'}
         </button>
         <button type="button" className="btn-secondary min-h-11" onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * Attaching this gym's own footage to an exercise.
+ *
+ * A link rather than an upload. Hosting a hundred gyms' video is a storage
+ * and bandwidth bill nothing in the product currently pays for, and the
+ * gyms that film their machines are already putting the files somewhere.
+ *
+ * Note which exercises this works on: any the gym can see, shared library
+ * entries included. The clip is the gym's own row in its own table, so a
+ * gym adding footage to "Lat Pulldown" changes nothing for anybody else —
+ * the database enforces that, not this screen.
+ */
+function ClipControl({ exercise }: { exercise: Exercise }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError(null);
+
+    const response = await fetch('/api/v1/fitness/exercises/clip', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        exerciseId: exercise.id,
+        url: String(form.get('url') ?? '').trim(),
+        title: String(form.get('title') ?? '').trim() || undefined,
+      }),
+    });
+
+    const payload = await response.json().catch(() => null);
+    setBusy(false);
+
+    if (!response.ok) {
+      setError(payload?.error?.message ?? 'That did not save. Please try again.');
+      return;
+    }
+
+    setOpen(false);
+    router.refresh();
+  }
+
+  async function remove() {
+    setBusy(true);
+    setError(null);
+
+    const response = await fetch(
+      `/api/v1/fitness/exercises/clip?exerciseId=${encodeURIComponent(exercise.id)}`,
+      { method: 'DELETE' },
+    );
+
+    setBusy(false);
+
+    if (!response.ok) {
+      setError('That did not remove. Please try again.');
+      return;
+    }
+
+    router.refresh();
+  }
+
+  if (!open) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="min-h-11 rounded-control px-3 text-sm font-medium text-accent hover:bg-accent-soft"
+        >
+          {exercise.gymClip ? 'Change our video' : 'Add our video'}
+        </button>
+        {exercise.gymClip && (
+          <button
+            type="button"
+            onClick={remove}
+            disabled={busy}
+            className="min-h-11 rounded-control px-3 text-sm font-medium text-ink-muted hover:bg-surface-muted disabled:opacity-50"
+          >
+            Remove
+          </button>
+        )}
+        {error && <span className="text-sm text-rose-600 dark:text-rose-400">{error}</span>}
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={save} className="space-y-3 border-t border-line pt-3">
+      <div>
+        <label className="label" htmlFor={`clip-url-${exercise.id}`}>
+          Video link
+        </label>
+        <input
+          id={`clip-url-${exercise.id}`}
+          name="url"
+          type="url"
+          required
+          defaultValue={exercise.gymClip?.url ?? ''}
+          placeholder="https://..."
+          className="input mt-1 min-h-11"
+        />
+        <p className="mt-1 text-xs text-ink-subtle">
+          A direct link to an .mp4 plays inside the app. Any other link opens in a new tab.
+        </p>
+      </div>
+      <div>
+        <label className="label" htmlFor={`clip-title-${exercise.id}`}>
+          Caption <span className="font-normal text-ink-subtle">(optional)</span>
+        </label>
+        <input
+          id={`clip-title-${exercise.id}`}
+          name="title"
+          defaultValue={exercise.gymClip?.title ?? ''}
+          placeholder="Our machine"
+          className="input mt-1 min-h-11"
+        />
+      </div>
+      {error && <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy} className="btn-primary min-h-11">
+          {busy ? 'Saving…' : 'Save'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="min-h-11 rounded-control px-3 text-sm font-medium text-ink-muted hover:bg-surface-muted"
+        >
           Cancel
         </button>
       </div>
