@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { TapDim, TapPending } from '@/components/tap-feedback';
 import { useEffect, useState } from 'react';
 
 /**
@@ -167,7 +168,9 @@ export function MobileNav({
                               : 'border-line bg-surface text-ink hover:bg-canvas'
                           }`}
                         >
-                          <span className="truncate">{item.label}</span>
+                          <TapDim>
+                            <span className="truncate">{item.label}</span>
+                          </TapDim>
                           {item.locked && (
                             <span
                               className="shrink-0 rounded-full bg-canvas px-1.5 py-0.5 text-[11px] font-medium text-ink-subtle"
@@ -203,12 +206,16 @@ export function MobileNav({
                 <Link
                   href={item.href}
                   aria-current={on ? 'page' : undefined}
-                  className={`flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors ${
+                  className={`relative flex min-h-14 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[11px] font-medium transition-colors active:bg-canvas ${
                     on ? 'text-accent' : 'text-ink-muted'
                   }`}
                 >
-                  <Icon name={item.icon} />
-                  <span className="truncate">{item.label}</span>
+                  {/* Lights up the moment the tap lands, not when the
+                      server finally answers. */}
+                  <TapPending>
+                    <Icon name={item.icon} />
+                    <span className="truncate">{item.label}</span>
+                  </TapPending>
                 </Link>
               </li>
             );

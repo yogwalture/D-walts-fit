@@ -119,6 +119,12 @@ const NAVIGATION: NavSection[] = [
         built: true,
       },
       {
+        href: '/fitness/exercises',
+        label: 'Exercises',
+        permission: 'fitness.exercise.read',
+        built: true,
+      },
+      {
         href: '/classes/schedule',
         label: 'Classes',
         permission: 'classes.class.read',
