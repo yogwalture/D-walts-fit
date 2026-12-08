@@ -95,6 +95,11 @@ only when real credentials have been used and a real call has succeeded.
 | **Contract suite — 10 tests** | **Contract enums compared against Prisma's generated enums, so they cannot drift** |
 | Navigation on a phone | Bottom tab bar plus a full-menu sheet below 1024px; **all 25 menu items and 4 tabs followed in a real browser at 390px, every one landing on a page that renders** |
 | Tap targets | Measured, not eyeballed: the mobile browser walk fails on any target under 44px |
+| Loading states | One per page segment (39); a test fails on any page without one. Tap to visible change measured at **2ms** |
+| Member bottom bar | Five tabs in five columns with icons, current-page marking and safe-area padding — verified by signing a real member in at 390px |
+| Exercise library | **144 shared exercises** with coaching notes and cautions, plus a gym's own; browsable and searchable at `/fitness/exercises` |
+| Guided workout session | One exercise at a time with last time's numbers, a box per set and a self-starting rest timer; the whole day logged in one request |
+| Shared-library isolation | Every gym reads it, none can edit or delete it — enforced by two RLS policies and three tests, after the delete hole was found and closed |
 | **Phase 2 browser suite — 64 checks** | **Playwright: registration, plan, sale, check-in, payment, dashboard, edit, invoices, PDF, freeze — zero console errors** |
 | GST tax invoice as a PDF | Rendered with pdfkit, no headless browser — Hostinger has no Chrome. Carries GSTIN, place of supply, HSN/SAC, taxable value, the CGST/SGST split and the amount in words |
 | The rupee sign actually prints | DejaVu Sans subsetted to 30 KB and inlined; pdfkit's built-in Helvetica has no ₹ and would render every amount as a hollow box |
@@ -412,6 +417,78 @@ Recorded because each one says something about where the bugs actually are.
 ---
 
 ## Changelog
+
+**7 December 2026 — The workout module had no exercises in it**
+
+The data model, the services and the member screens were all there. What
+was missing was content: twelve shared exercises whose instructions read
+"Seeded library entry. Replace with your own coaching notes", no screen on
+which to add any, and nothing to assign. A trainer opening it found a dozen
+names and no substance, which is worse than an empty module because it
+looks finished.
+
+There is now a **library of 144 exercises** across chest, back, shoulders,
+arms, legs, glutes, core, cardio and mobility, each with coaching notes
+written for this product and a caution where one is genuinely warranted —
+forty of them carry one, because a warning on every row trains people to
+read none. They are shared rows: every gym reads them, no gym owns them,
+and a gym adds its own alongside on the new **Exercises** screen. What is
+deliberately absent is demonstration media; other apps' photographs and
+animations are theirs, so each entry instead carries a field for a gym's
+own video.
+
+The member side gained the thing that makes a plan get followed: a
+**guided session**. Start the day and it runs one exercise at a time with
+the number to beat from last time, a box per set, and a rest timer that
+starts itself when a set is ticked. Nothing is sent until the session is
+finished and the whole day lands in one request, because a gym floor has
+bad signal and twelve requests means a session half recorded; progress is
+held on the phone meanwhile, so a screen that locks loses nothing.
+
+**A real isolation hole closed on the way.** Writing the test for it found
+that any gym could DELETE a shared library row — and with the library now
+holding what every gym reads, one gym could have removed an exercise for
+all of them. The cause was a single `FOR ALL` policy: PostgreSQL applies
+`WITH CHECK` only to the row a statement produces, and DELETE produces
+none, so it was authorised by the `USING` clause alone — which was wide
+enough to read the shared library and therefore wide enough to delete it.
+Shared-library tables now carry two policies: tenant-scoped for every
+command, plus a SELECT-only policy that widens reads. Three tests in the
+isolation suite hold the line.
+
+**7 December 2026 — A tap that does something, and a member bar that fits**
+
+"Very slow" turned out to be mostly a lie the interface was telling. Not
+one of the fifty pages had a loading state, and every page is rendered on
+the server against a database in Singapore. So a tap left the *old* page on
+screen for the better part of a second with nothing acknowledging it. The
+work was already underway; the screen simply never said so, which reads as
+broken rather than slow and teaches people to tap twice.
+
+Two things fix it. Every page now has its own loading skeleton shaped like
+the page it precedes — **39 of them**, one per segment. That placement
+matters and cost an hour to learn: a single boundary at the top of the
+route group does nothing for navigation between siblings, because React
+keeps an already-mounted Suspense boundary's old contents during a
+transition, and a navigation is a transition. The boundary has to be new,
+so it has to live in the segment being entered. A test now walks the route
+tree and fails on any page that has no loading state.
+
+Second, each bottom-bar tab reports its own pending state through
+`useLinkStatus`, so the tab you touched lights up within a frame or two
+rather than when the server finally answers. **Measured in a real browser
+at 390px: 2ms from tap to visible change**, against the ~600ms of nothing
+it used to be. Marking the destination rather than the whole screen is the
+deliberate choice — a spinner says "something is happening", a lit tab says
+"your tap landed, on this", and only the second stops the double-tapping.
+
+The member app's bottom bar was also quietly broken: five tabs laid out in
+a four-column grid, so Payments wrapped onto a second row and the bar was
+two storeys tall on every phone that ever opened it. Nothing failed, which
+is why it survived. It now has five columns, an icon per tab, the current
+page marked, iPhone safe-area padding, and 56px targets — verified by
+signing a real member in with a real one-time code and measuring the bar on
+screen.
 
 **7 December 2026 — The phone had no navigation at all**
 

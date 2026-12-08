@@ -1,23 +1,27 @@
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { getSession } from '@/lib/current-session';
 import { SignOutButton } from '@/components/sign-out-button';
+import { MemberNav, type Tab } from './nav';
 
 /**
  * The member's shell.
  *
  * Built for a phone held one-handed in a changing room: the navigation sits
- * at the bottom where a thumb reaches, and there are four destinations
- * because a member has four questions — when does my membership end, what
- * classes are on, have I been, what do I owe.
+ * at the bottom where a thumb reaches, and there are five destinations
+ * because a member has five questions — what am I doing today, when does my
+ * membership end, what classes are on, have I been, what do I owe.
+ *
+ * Five, and the bar is five columns wide. It used to say five here and
+ * four in the grid, so Payments wrapped onto a second row and the bar was
+ * two storeys tall on every phone that ever opened it.
  */
-const TABS = [
-  { href: '/my', label: 'Home' },
-  { href: '/my/workout', label: 'Workout' },
-  { href: '/my/classes', label: 'Classes' },
-  { href: '/my/visits', label: 'Visits' },
-  { href: '/my/payments', label: 'Payments' },
-] as const;
+const TABS: Tab[] = [
+  { href: '/my', label: 'Home', icon: 'home' },
+  { href: '/my/workout', label: 'Workout', icon: 'workout' },
+  { href: '/my/classes', label: 'Classes', icon: 'classes' },
+  { href: '/my/visits', label: 'Visits', icon: 'visits' },
+  { href: '/my/payments', label: 'Payments', icon: 'payments' },
+];
 
 export default async function MemberLayout({ children }: { children: React.ReactNode }) {
   const session = await getSession();
@@ -44,20 +48,7 @@ export default async function MemberLayout({ children }: { children: React.React
 
       <main className="min-w-0 flex-1 p-4 pb-24">{children}</main>
 
-      <nav
-        className="fixed inset-x-0 bottom-0 z-10 grid grid-cols-4 border-t border-line bg-surface"
-        aria-label="Member"
-      >
-        {TABS.map((tab) => (
-          <Link
-            key={tab.href}
-            href={tab.href}
-            className="flex min-h-16 flex-col items-center justify-center gap-0.5 px-2 py-3 text-sm font-medium text-ink-muted transition-colors hover:bg-canvas"
-          >
-            {tab.label}
-          </Link>
-        ))}
-      </nav>
+      <MemberNav tabs={TABS} />
     </div>
   );
 }

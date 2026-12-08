@@ -20,6 +20,8 @@ import { join } from 'node:path';
 const APP = join(process.cwd(), 'apps/web/app');
 const LAYOUT = readFileSync(join(APP, '(gym)/layout.tsx'), 'utf8');
 const MOBILE = readFileSync(join(APP, '(gym)/mobile-nav.tsx'), 'utf8');
+const MEMBER_LAYOUT = readFileSync(join(APP, '(member)/layout.tsx'), 'utf8');
+const MEMBER_NAV = readFileSync(join(APP, '(member)/nav.tsx'), 'utf8');
 const PERMISSIONS = readFileSync(
   join(process.cwd(), 'packages/db/prisma/seed-data/permissions.ts'),
   'utf8',
@@ -94,5 +96,95 @@ describe('a phone is not a dead end', () => {
   it('closes the sheet when a link inside it navigates', () => {
     // Otherwise the sheet sits over the page it was asked for.
     expect(MOBILE).toContain('useEffect(() => setOpen(false), [pathname])');
+  });
+});
+
+
+describe('the member bottom bar', () => {
+  /**
+   * It listed five tabs and laid them out in four columns, so Payments
+   * wrapped onto a second row and the bar was two storeys tall on every
+   * phone that ever opened it. Nothing failed; it just looked wrong, which
+   * is the kind of bug a test suite never notices.
+   */
+  it('lays out exactly as many tabs as it lists', () => {
+    const tabs = [...MEMBER_LAYOUT.matchAll(/href:\s*'\/my[^']*'/g)].length;
+    expect(tabs).toBeGreaterThan(0);
+
+    // A fixed column count that disagrees with the tab count is the bug.
+    const fixed = MEMBER_NAV.match(/grid-cols-(\d+)/);
+    if (fixed) {
+      expect(Number(fixed[1]), `${tabs} tabs in ${fixed[1]} columns`).toBe(tabs);
+    } else {
+      // Flex with flex-1 children cannot disagree with itself.
+      expect(MEMBER_NAV).toContain('flex-1');
+    }
+  });
+
+  it('marks the page you are on', () => {
+    expect(MEMBER_NAV).toContain('aria-current');
+  });
+
+  it('clears the iPhone home indicator', () => {
+    expect(MEMBER_NAV).toContain('safe-area-inset-bottom');
+  });
+
+  it('gives every tab an icon that exists', () => {
+    const used = [...MEMBER_LAYOUT.matchAll(/icon:\s*'([^']+)'/g)].map((m) => m[1]!);
+    expect(used.length).toBeGreaterThan(0);
+    const defined = [...MEMBER_NAV.matchAll(/^\s{2}(\w+):\s*'M/gm)].map((m) => m[1]!);
+    const missing = used.filter((name) => !defined.includes(name));
+    expect(missing, `no path for: ${missing.join(', ')}`).toEqual([]);
+  });
+
+  it('keeps every tab a comfortable size', () => {
+    expect(MEMBER_NAV).toContain('min-h-14');
+  });
+});
+
+describe('a tap always does something visible', () => {
+  /**
+   * Every page is rendered on the server against a database in Singapore.
+   * Without a loading state a tap left the old page on screen for the best
+   * part of a second with no acknowledgement at all, which reads as broken
+   * rather than slow. These are the files that answer the tap.
+   */
+  /**
+   * A boundary that is new on every navigation.
+   *
+   * A Suspense boundary already on screen keeps its old contents while
+   * React works inside a transition, and a navigation is a transition. So
+   * a single boundary in a layout leaves the previous page sitting there
+   * for the whole wait — the frozen tap this is meant to prevent.
+   *
+   * A template is rebuilt from scratch on each navigation, so the boundary
+   * inside it is always new. That is one file per route group instead of
+   * one per page, and it cannot be forgotten when a page is added.
+   */
+  it('wraps every route group in a boundary that remounts on navigation', () => {
+    for (const group of ['(gym)', '(member)']) {
+      const path = join(APP, group, 'template.tsx');
+      expect(existsSync(path), `${group} has no template.tsx`).toBe(true);
+
+      const template = readFileSync(path, 'utf8');
+      expect(template).toContain('Suspense');
+      // Keyed by pathname, so the boundary is new even where the template
+      // instance is reused.
+      expect(template).toContain('key={pathname}');
+      expect(template).toContain('fallback');
+    }
+  });
+
+  it('still has a loading state for the first load of each group', () => {
+    // template.tsx covers navigation; loading.tsx covers arriving cold.
+    for (const group of ['(gym)', '(member)']) {
+      expect(existsSync(join(APP, group, 'loading.tsx')), `${group} has no loading.tsx`).toBe(true);
+    }
+  });
+
+  it('marks the tab that was tapped, before the page arrives', () => {
+    // useLinkStatus only reports while that link's navigation is in flight.
+    expect(MOBILE).toContain('TapPending');
+    expect(MEMBER_NAV).toContain('TapPending');
   });
 });

@@ -168,6 +168,7 @@ for (const table of allTables) {
   let using;
   let check;
   let note;
+  let sharedLibrary = false;
 
   if (table === 'organizations') {
     note = 'the tenant root: readable when it is the acting tenant, or when the actor is a member of it (the organization switcher)';
@@ -183,8 +184,23 @@ for (const table of allTables) {
       'is_platform_context()\n        OR "organizationId" = current_org_id()\n        OR "userId" = current_actor_id()';
     check = 'is_platform_context() OR "organizationId" = current_org_id()';
   } else if (SHARED_LIBRARY_TABLES.has(table)) {
-    note = 'NULL organizationId is a shared library row, readable by every tenant but writable by none';
-    using = '"organizationId" IS NULL OR "organizationId" = current_org_id()';
+    /**
+     * Two policies, not one, and the reason is DELETE.
+     *
+     * A single FOR ALL policy carries USING and WITH CHECK, but PostgreSQL
+     * consults WITH CHECK only for the row a statement produces. DELETE
+     * produces no row, so it is authorised by USING alone — and a USING
+     * clause wide enough to read the shared library is wide enough to
+     * delete it. One gym could have removed an exercise for every gym on
+     * the platform.
+     *
+     * So the writable policy is scoped to the tenant for every command,
+     * and a second, read-only policy widens SELECT to the shared rows.
+     * Permissive policies are ORed, so reads see both and writes see one.
+     */
+    sharedLibrary = true;
+    note = 'NULL organizationId is a shared library row: every tenant reads it, no tenant writes to or deletes it';
+    using = '"organizationId" = current_org_id()';
     check = '"organizationId" = current_org_id()';
   } else if (PLATFORM_VISIBLE_TABLES.has(table)) {
     note = 'platform staff read this across tenants; a gym still sees only its own rows';
@@ -204,6 +220,14 @@ for (const table of allTables) {
   w(`CREATE POLICY tenant_isolation ON "${table}"`);
   w(`  USING (${using})`);
   w(`  WITH CHECK (${check});`);
+
+  if (sharedLibrary) {
+    w(`DROP POLICY IF EXISTS shared_library_read ON "${table}";`);
+    w(`CREATE POLICY shared_library_read ON "${table}"`);
+    w('  FOR SELECT');
+    w('  USING ("organizationId" IS NULL);');
+  }
+
   w();
 }
 

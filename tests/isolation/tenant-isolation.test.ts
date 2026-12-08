@@ -533,6 +533,67 @@ describe('shared library and organization membership', () => {
     await jobs.exercise.delete({ where: { id: privateExercise.id } });
   });
 
+  /**
+   * The shared library is readable by everyone and writable by no one.
+   *
+   * There are now a few hundred shared rows carrying the coaching notes
+   * every gym reads. One gym editing "Deadlift" would edit it for every gym
+   * on the platform, and a gym deleting one would delete it for all of
+   * them. The screen never offers either, but the screen is not the
+   * guarantee — the database is.
+   */
+  it('a gym cannot edit a shared library exercise', async () => {
+    const shared = await jobs.exercise.findFirstOrThrow({
+      where: { organizationId: null, isActive: true },
+    });
+
+    // The writable policy does not see shared rows at all, so the statement
+    // matches nothing. The row is reachable for reading and untouchable for
+    // writing, which is exactly the intent.
+    const edited = await withTenant(A.ctx, (tx) =>
+      tx.exercise.updateMany({ where: { id: shared.id }, data: { name: 'Vandalised' } }),
+    );
+    expect(edited.count).toBe(0);
+
+    const after = await jobs.exercise.findUniqueOrThrow({ where: { id: shared.id } });
+    expect(after.name).toBe(shared.name);
+    expect(after.instructions).toBe(shared.instructions);
+  });
+
+  it('a gym cannot delete a shared library exercise', async () => {
+    const shared = await jobs.exercise.findFirstOrThrow({
+      where: { organizationId: null, isActive: true },
+    });
+
+    const deleted = await withTenant(A.ctx, (tx) =>
+      tx.exercise.deleteMany({ where: { id: shared.id } }),
+    );
+    expect(deleted.count).toBe(0);
+
+    expect(await jobs.exercise.findUnique({ where: { id: shared.id } })).not.toBeNull();
+  });
+
+  it('a gym cannot create a shared library row of its own', async () => {
+    // Stamping organizationId null would make a gym's private entry visible
+    // to every tenant on the platform.
+    const created = await withTenant(A.ctx, (tx) =>
+      tx.exercise.create({
+        data: {
+          name: `Smuggled ${Date.now()}`,
+          muscleGroup: 'Chest',
+          organizationId: null,
+        } as any,
+      }),
+    );
+
+    // The extension stamps the acting tenant; it must not have stayed null.
+    expect(created.organizationId).toBe(A.orgId);
+
+    // Cleaned up outside the transaction, which has to commit before
+    // another connection can see the row at all.
+    await jobs.exercise.delete({ where: { id: created.id } });
+  });
+
   it('a user sees only the organizations they belong to', async () => {
     await withTenant(A.ctx, async (tx) => {
       const orgs = await tx.organization.findMany();

@@ -3,7 +3,7 @@
  *
  *   - the permission registry and the seven system roles
  *   - SaaS plans and feature flags
- *   - a small shared exercise library every gym can read
+ *   - the shared exercise library every gym can read
  *   - two complete demo gyms with DELIBERATELY IDENTICAL data, which is
  *     what makes the tenant isolation suite meaningful: same member names,
  *     same phone numbers, same member codes, same invoice numbers.
@@ -15,6 +15,7 @@
 
 import { PrismaClient } from '@prisma/client';
 import { PERMISSIONS, ROLE_MATRIX } from './seed-data/permissions';
+import { SHARED_EXERCISES } from './seed-data/exercises';
 
 const url =
   process.env.SEED_DATABASE_URL ??
@@ -195,40 +196,85 @@ async function seedFeatureFlags() {
 }
 
 async function seedSharedExercises() {
-  const exercises = [
-    { name: 'Barbell Bench Press', muscleGroup: 'Chest', equipment: 'Barbell', difficulty: 'INTERMEDIATE' },
-    { name: 'Push-up', muscleGroup: 'Chest', equipment: 'Bodyweight', difficulty: 'BEGINNER' },
-    { name: 'Lat Pulldown', muscleGroup: 'Back', equipment: 'Cable machine', difficulty: 'BEGINNER' },
-    { name: 'Deadlift', muscleGroup: 'Back', equipment: 'Barbell', difficulty: 'ADVANCED' },
-    { name: 'Overhead Press', muscleGroup: 'Shoulders', equipment: 'Barbell', difficulty: 'INTERMEDIATE' },
-    { name: 'Lateral Raise', muscleGroup: 'Shoulders', equipment: 'Dumbbell', difficulty: 'BEGINNER' },
-    { name: 'Barbell Squat', muscleGroup: 'Legs', equipment: 'Barbell', difficulty: 'INTERMEDIATE' },
-    { name: 'Leg Press', muscleGroup: 'Legs', equipment: 'Machine', difficulty: 'BEGINNER' },
-    { name: 'Bicep Curl', muscleGroup: 'Arms', equipment: 'Dumbbell', difficulty: 'BEGINNER' },
-    { name: 'Tricep Pushdown', muscleGroup: 'Arms', equipment: 'Cable machine', difficulty: 'BEGINNER' },
-    { name: 'Plank', muscleGroup: 'Core', equipment: 'Bodyweight', difficulty: 'BEGINNER' },
-    { name: 'Treadmill Run', muscleGroup: 'Cardio', equipment: 'Treadmill', difficulty: 'BEGINNER' },
-  ] as const;
+  /**
+   * Keyed by name within the shared set, and updated rather than skipped.
+   *
+   * The first version of this seeded twelve rows whose instructions read
+   * "Replace with your own coaching notes", and because it only ever
+   * created what was missing, re-running it never fixed them. A gym that
+   * had already been seeded would have kept that placeholder for ever.
+   */
+  let created = 0;
+  let updated = 0;
 
-  for (const exercise of exercises) {
+  for (const exercise of SHARED_EXERCISES) {
+    const slug = exercise.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     const existing = await prisma.exercise.findFirst({
       where: { organizationId: null, name: exercise.name },
+      select: { id: true, instructions: true, cautions: true, category: true },
     });
+
     if (!existing) {
       await prisma.exercise.create({
         data: {
           organizationId: null,
           name: exercise.name,
-          slug: exercise.name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          slug,
           muscleGroup: exercise.muscleGroup,
+          secondaryMuscles: exercise.secondaryMuscles,
           equipment: exercise.equipment,
           difficulty: exercise.difficulty,
-          instructions: 'Seeded library entry. Replace with your own coaching notes.',
+          category: exercise.category,
+          instructions: exercise.instructions,
+          cautions: exercise.cautions,
         },
       });
+      created += 1;
+      continue;
+    }
+
+    const stale =
+      existing.instructions !== exercise.instructions ||
+      existing.cautions !== exercise.cautions ||
+      existing.category !== exercise.category;
+
+    if (stale) {
+      await prisma.exercise.update({
+        where: { id: existing.id },
+        data: {
+          muscleGroup: exercise.muscleGroup,
+          secondaryMuscles: exercise.secondaryMuscles,
+          equipment: exercise.equipment,
+          difficulty: exercise.difficulty,
+          category: exercise.category,
+          instructions: exercise.instructions,
+          cautions: exercise.cautions,
+        },
+      });
+      updated += 1;
     }
   }
-  log(`${exercises.length} shared exercises`);
+
+  /**
+   * Shared rows this library no longer lists are retired, not deleted.
+   *
+   * The first stub seeded a "Barbell Squat" and a "Bicep Curl" that the
+   * real library names differently. Deleting them would break any plan a
+   * gym had already built on them; leaving them alone would leave two
+   * entries reading "Replace with your own coaching notes" in everybody's
+   * library for ever. Retiring hides them from the picker and keeps every
+   * existing plan intact.
+   */
+  const keep = SHARED_EXERCISES.map((exercise) => exercise.name);
+  const { count: retired } = await prisma.exercise.updateMany({
+    where: { organizationId: null, isActive: true, name: { notIn: keep } },
+    data: { isActive: false },
+  });
+
+  log(
+    `${SHARED_EXERCISES.length} shared exercises (${created} new, ${updated} refreshed` +
+      `${retired > 0 ? `, ${retired} retired` : ''})`,
+  );
 }
 
 // ---------------------------------------------------------- demo tenants --
