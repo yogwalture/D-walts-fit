@@ -5,6 +5,7 @@ import { requireActor, holds } from '@/lib/current-session';
 import { notFound } from 'next/navigation';
 import { Card, PageHeader, shortDate } from '@/components/ui';
 import { ImportWizard } from './wizard';
+import { ResumeImport } from './resume';
 
 export const metadata: Metadata = { title: 'Import members' };
 export const dynamic = 'force-dynamic';
@@ -51,9 +52,28 @@ export default async function ImportPage() {
                       ` · ${row.invalidRows + row.duplicateRows} not imported`}
                   </p>
                 </div>
-                <span className="shrink-0 text-sm tabular-nums text-ink-subtle">
-                  {row.totalRows} rows
-                </span>
+                {/*
+                  * An import that was staged but never finished can be
+                  * finished from here. Without this the rows sit on the
+                  * server for ever and the only way forward is to upload
+                  * the same file again.
+                  */}
+                {row.status === 'READY' || row.status === 'COMMITTING' ? (
+                  <ResumeImport
+                    importId={row.id}
+                    pending={Math.max(
+                      row.totalRows -
+                        row.createdCount -
+                        row.invalidRows -
+                        row.duplicateRows,
+                      0,
+                    )}
+                  />
+                ) : (
+                  <span className="shrink-0 text-sm tabular-nums text-ink-subtle">
+                    {row.totalRows} rows
+                  </span>
+                )}
               </li>
             ))}
           </ul>
