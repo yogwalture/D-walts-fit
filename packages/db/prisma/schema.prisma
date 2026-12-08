@@ -506,6 +506,7 @@ model Organization {
   @@map("organizations")
   memberImports    MemberImport[]
   memberImportRows MemberImportRow[]
+  exerciseClips ExerciseClip[]
 }
 
 model Branch {
@@ -1890,7 +1891,12 @@ model Exercise {
   category       String?
   instructions   String?
   cautions       String?
+  /// What to get right, in the order it matters. Shared library content.
+  dos            String[]           @default([])
+  /// The mistakes that actually hurt people, not every possible error.
+  donts          String[]           @default([])
   videoId        String?            @db.Uuid
+  /// The coaching clip that ships with the product, the same for every gym.
   externalVideoUrl String?
   thumbnailFileKey String?
   isActive       Boolean            @default(true)
@@ -1904,10 +1910,43 @@ model Exercise {
 
   planItems WorkoutPlanItem[]
   logs      WorkoutLog[]
+  clips     ExerciseClip[]
 
   @@index([organizationId, muscleGroup])
   @@index([organizationId, isActive])
   @@map("exercises")
+}
+
+/// A gym's own film of an exercise, on its own equipment.
+///
+/// It cannot live on the exercise row. Most exercises are shared library
+/// rows that belong to no gym and that no gym may write to, and even if
+/// they could, two gyms filming the same lift would overwrite each other.
+/// Keyed to the gym and the exercise, a clip is private to the gym that
+/// shot it -- which is the point, because the member needs to see the
+/// machine standing in front of them, not a stock one.
+model ExerciseClip {
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @db.Uuid
+  exerciseId     String @db.Uuid
+
+  title String?
+  /// A link the gym supplies: their own storage, or a video host.
+  url   String
+  durationSeconds Int?
+
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  createdByUserId String?   @db.Uuid
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  exercise     Exercise     @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  /// One clip per exercise per gym: a second film of the same lift replaces
+  /// the first rather than quietly piling up.
+  @@unique([organizationId, exerciseId])
+  @@index([organizationId])
+  @@map("exercise_clips")
 }
 
 model WorkoutPlan {

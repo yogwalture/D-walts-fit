@@ -48,6 +48,20 @@ export interface ExerciseRow {
   difficulty: string;
   instructions: string | null;
   cautions: string | null;
+  /** What to get right, in the order it matters. Shared library content. */
+  dos: string[];
+  /** The mistakes that actually hurt people. Shared library content. */
+  donts: string[];
+  /**
+   * The coaching clip that ships with the product, the same for every gym.
+   * Null until one is produced for this exercise.
+   */
+  coachVideoUrl: string | null;
+  /**
+   * This gym's own footage of its own machine, which beats any stock clip
+   * for a member standing in front of it. Null until the gym adds one.
+   */
+  gymClip: { id: string; url: string; title: string | null } | null;
   /** False for the platform's shared library, which a gym may read but not edit. */
   isOwn: boolean;
 }
@@ -85,7 +99,20 @@ export async function listExercises(
         difficulty: true,
         instructions: true,
         cautions: true,
+        dos: true,
+        donts: true,
+        externalVideoUrl: true,
         organizationId: true,
+        /**
+         * Row-level security scopes this to the acting gym, so the join
+         * cannot return another gym's footage even though the exercise row
+         * it hangs off is shared with every gym on the platform. The
+         * isolation suite proves that rather than taking it on trust.
+         */
+        clips: {
+          select: { id: true, url: true, title: true },
+          take: 1,
+        },
       },
     });
 
@@ -97,6 +124,10 @@ export async function listExercises(
       difficulty: row.difficulty,
       instructions: row.instructions,
       cautions: row.cautions,
+      dos: row.dos,
+      donts: row.donts,
+      coachVideoUrl: row.externalVideoUrl,
+      gymClip: row.clips[0] ?? null,
       isOwn: row.organizationId !== null,
     }));
   });
@@ -143,6 +174,118 @@ export async function createExercise(
     });
 
     return exercise;
+  });
+}
+
+/**
+ * A gym's own clip for an exercise.
+ *
+ * The clip lives in its own table rather than on the exercise row, because
+ * the exercise row for "Lat Pulldown" belongs to no gym and is writable by
+ * none of them. A gym filming its own lat pulldown machine needs somewhere
+ * to put that footage that is unambiguously its own, and this is it.
+ *
+ * The url is whatever the gym hosts it on. We deliberately do not accept an
+ * upload here: holding a hundred gyms' video is a storage bill and a
+ * bandwidth bill that nothing in the product currently pays for, and a
+ * paste-a-link field works today.
+ */
+export async function setExerciseClip(
+  ctx: FitnessContext,
+  permissions: ResolvedPermissions,
+  input: { exerciseId: string; url: string; title?: string },
+  meta: { ipAddress?: string } = {},
+): Promise<{ id: string }> {
+  requirePermission(permissions, 'fitness.exercise.manage');
+
+  const url = input.url.trim();
+
+  // A link that is not a link is the one input error worth catching here:
+  // the field is typed by a gym owner on a phone, and a typo would
+  // otherwise reach a member's screen as a video that silently never plays.
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new AppError('VALIDATION_FAILED', 'That does not look like a video link.');
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new AppError('VALIDATION_FAILED', 'The video link must start with https://');
+  }
+
+  return withTenant(ctx, async (tx) => {
+    // Scoped read first: this proves the exercise is one this gym can see
+    // (its own or the shared library) before anything is written against
+    // its id, rather than trusting an id that arrived in a form post.
+    const exercise = await tx.exercise.findFirst({
+      where: { id: input.exerciseId, isActive: true },
+      select: { id: true, name: true },
+    });
+    if (!exercise) {
+      throw new AppError('NOT_FOUND', 'That exercise does not exist.');
+    }
+
+    const clip = await tx.exerciseClip.upsert({
+      where: {
+        organizationId_exerciseId: {
+          organizationId: ctx.organizationId,
+          exerciseId: exercise.id,
+        },
+      },
+      create: {
+        organizationId: ctx.organizationId,
+        exerciseId: exercise.id,
+        url,
+        title: input.title?.trim() || null,
+        createdByUserId: ctx.userId,
+      },
+      update: { url, title: input.title?.trim() || null },
+      select: { id: true },
+    });
+
+    await writeAudit(tx, {
+      organizationId: ctx.organizationId,
+      actorUserId: ctx.userId,
+      action: 'fitness.exercise.clip.set',
+      entityType: 'ExerciseClip',
+      entityId: clip.id,
+      summary: `${exercise.name} — ${url}`,
+      ipAddress: meta.ipAddress,
+    });
+
+    return clip;
+  });
+}
+
+export async function removeExerciseClip(
+  ctx: FitnessContext,
+  permissions: ResolvedPermissions,
+  input: { exerciseId: string },
+  meta: { ipAddress?: string } = {},
+): Promise<{ removed: boolean }> {
+  requirePermission(permissions, 'fitness.exercise.manage');
+
+  return withTenant(ctx, async (tx) => {
+    // deleteMany, not delete: row-level security scopes the statement to
+    // this gym, so a request naming another gym's clip removes nothing
+    // instead of raising an error that would confirm the clip exists.
+    const result = await tx.exerciseClip.deleteMany({
+      where: { exerciseId: input.exerciseId },
+    });
+
+    if (result.count > 0) {
+      await writeAudit(tx, {
+        organizationId: ctx.organizationId,
+        actorUserId: ctx.userId,
+        action: 'fitness.exercise.clip.removed',
+        entityType: 'ExerciseClip',
+        entityId: input.exerciseId,
+        summary: 'clip removed',
+        ipAddress: meta.ipAddress,
+      });
+    }
+
+    return { removed: result.count > 0 };
   });
 }
 
@@ -906,6 +1049,14 @@ export interface MemberWorkout {
       muscleGroup: string;
       instructions: string | null;
       cautions: string | null;
+      /** What to get right, in the order it matters. */
+      dos: string[];
+      /** The mistakes that actually hurt people. */
+      donts: string[];
+      /** The clip that ships with the product, the same for every gym. */
+      coachVideoUrl: string | null;
+      /** Their own gym's footage of their own machine, where it has any. */
+      gymClip: { id: string; url: string; title: string | null } | null;
       sets: number | null;
       reps: string | null;
       weightKg: string | null;
@@ -969,6 +1120,16 @@ export async function myWorkout(
                         muscleGroup: true,
                         instructions: true,
                         cautions: true,
+                        dos: true,
+                        donts: true,
+                        externalVideoUrl: true,
+                        // Scoped by row-level security to the gym the
+                        // member belongs to, so this is their gym's own
+                        // footage of their gym's own machine.
+                        clips: {
+                          select: { id: true, url: true, title: true },
+                          take: 1,
+                        },
                       },
                     },
                   },
@@ -1039,6 +1200,10 @@ export async function myWorkout(
         muscleGroup: item.exercise.muscleGroup,
         instructions: item.exercise.instructions,
         cautions: item.exercise.cautions,
+        dos: item.exercise.dos,
+        donts: item.exercise.donts,
+        coachVideoUrl: item.exercise.externalVideoUrl,
+        gymClip: item.exercise.clips[0] ?? null,
         sets: item.sets,
         reps: item.reps,
         weightKg: item.weightKg ? item.weightKg.toString() : null,

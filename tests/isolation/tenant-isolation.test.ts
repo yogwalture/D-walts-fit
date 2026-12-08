@@ -594,6 +594,81 @@ describe('shared library and organization membership', () => {
     await jobs.exercise.delete({ where: { id: created.id } });
   });
 
+  /**
+   * A gym's own machine footage hangs off a shared exercise row.
+   *
+   * This is the case the shared-read policy makes possible and therefore
+   * the case worth proving. "Lat Pulldown" is one row visible to every
+   * gym on the platform; the clip of Gym A's actual lat pulldown machine,
+   * filmed in Gym A's actual gym, is not. If the join leaked, every gym
+   * would see the inside of every other gym.
+   */
+  it("a gym's clip on a shared exercise is invisible to the other gym", async () => {
+    const shared = await jobs.exercise.findFirstOrThrow({
+      where: { organizationId: null, isActive: true },
+    });
+
+    const clip = await withTenant(A.ctx, (tx) =>
+      tx.exerciseClip.create({
+        data: {
+          exerciseId: shared.id,
+          url: 'https://example.invalid/gym-a-lat-pulldown.mp4',
+          title: 'Our machine',
+        } as any,
+      }),
+    );
+
+    expect(clip.organizationId).toBe(A.orgId);
+
+    await withTenant(B.ctx, async (tx) => {
+      // Both gyms can read the exercise.
+      expect(await tx.exercise.findFirst({ where: { id: shared.id } })).not.toBeNull();
+      // Only one of them can read the clip.
+      expect(await tx.exerciseClip.findFirst({ where: { id: clip.id } })).toBeNull();
+      expect(await tx.exerciseClip.count({ where: { exerciseId: shared.id } })).toBe(0);
+    });
+
+    await jobs.exerciseClip.delete({ where: { id: clip.id } });
+  });
+
+  it("a gym cannot delete the other gym's clip", async () => {
+    const shared = await jobs.exercise.findFirstOrThrow({
+      where: { organizationId: null, isActive: true },
+    });
+
+    const clip = await withTenant(A.ctx, (tx) =>
+      tx.exerciseClip.create({
+        data: { exerciseId: shared.id, url: 'https://example.invalid/a.mp4' } as any,
+      }),
+    );
+
+    const deleted = await withTenant(B.ctx, (tx) =>
+      tx.exerciseClip.deleteMany({ where: { id: clip.id } }),
+    );
+    expect(deleted.count).toBe(0);
+    expect(await jobs.exerciseClip.findUnique({ where: { id: clip.id } })).not.toBeNull();
+
+    await jobs.exerciseClip.delete({ where: { id: clip.id } });
+  });
+
+  it('a clip cannot be stamped with another gym’s id', async () => {
+    const shared = await jobs.exercise.findFirstOrThrow({
+      where: { organizationId: null, isActive: true },
+    });
+
+    await expect(
+      withTenant(A.ctx, (tx) =>
+        tx.exerciseClip.create({
+          data: {
+            exerciseId: shared.id,
+            url: 'https://example.invalid/forged.mp4',
+            organizationId: B.orgId,
+          } as any,
+        }),
+      ),
+    ).rejects.toThrow(CrossTenantWriteError);
+  });
+
   it('a user sees only the organizations they belong to', async () => {
     await withTenant(A.ctx, async (tx) => {
       const orgs = await tx.organization.findMany();

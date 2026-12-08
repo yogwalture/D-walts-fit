@@ -84,6 +84,17 @@ export function middleware(request: NextRequest) {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
+    /*
+     * Video has to be as wide as images already are.
+     *
+     * A gym attaches its own exercise footage by pasting a link to wherever
+     * it hosts the file, so the host is not knowable in advance. Without
+     * this the member's browser refuses to load any of it and the player
+     * falls back to a plain link — which is what the browser check caught
+     * before this line existed. It permits fetching media from any https
+     * host; it permits no script, and img-src above is already this wide.
+     */
+    "media-src 'self' blob: https:",
     "font-src 'self' data:",
     "connect-src 'self' https://api.razorpay.com https://graph.facebook.com",
     "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",

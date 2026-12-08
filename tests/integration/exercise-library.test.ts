@@ -81,4 +81,101 @@ describe('the exercise library', () => {
     );
     expect(missing, `no equipment named: ${missing.join(', ')}`).toEqual([]);
   });
+
+  // ---------------------------------------------------------- coaching ---
+
+  /**
+   * Do's and don'ts are the content a member reads mid-set, and they are
+   * the content most likely to rot: a list that quietly empties, a line
+   * that repeats a myth, a "don't use bad form" that corrects nothing.
+   * These guard against each of those specifically.
+   */
+  describe("do's and don'ts", () => {
+    it('are present on every exercise', () => {
+      const bare = SHARED_EXERCISES.filter(
+        (exercise) => exercise.dos.length === 0 || exercise.donts.length === 0,
+      ).map((exercise) => exercise.name);
+      expect(bare, `no coaching lists: ${bare.join(', ')}`).toEqual([]);
+    });
+
+    it('give at least two things to do and one thing not to', () => {
+      const thin = SHARED_EXERCISES.filter(
+        (exercise) => exercise.dos.length < 2 || exercise.donts.length < 1,
+      ).map((exercise) => exercise.name);
+      expect(thin, `too few lines: ${thin.join(', ')}`).toEqual([]);
+    });
+
+    it('stay short enough to read between sets', () => {
+      // Past five lines nobody finishes the list, and the last line is the
+      // one that gets dropped — so a long list quietly loses content.
+      const long = SHARED_EXERCISES.filter(
+        (exercise) => exercise.dos.length > 5 || exercise.donts.length > 5,
+      ).map((exercise) => exercise.name);
+      expect(long, `list too long to be read: ${long.join(', ')}`).toEqual([]);
+
+      const rambling = SHARED_EXERCISES.flatMap((exercise) =>
+        [...exercise.dos, ...exercise.donts]
+          .filter((line) => line.length > 160)
+          .map((line) => `${exercise.name}: ${line.slice(0, 40)}…`),
+      );
+      expect(rambling, `lines too long: ${rambling.join(' | ')}`).toEqual([]);
+    });
+
+    it('say something specific rather than "use good form"', () => {
+      const vague = SHARED_EXERCISES.flatMap((exercise) =>
+        [...exercise.dos, ...exercise.donts]
+          .filter((line) =>
+            /\b(good|bad|proper|correct|incorrect) form\b|be careful\.?$|use common sense/i.test(
+              line,
+            ),
+          )
+          .map((line) => `${exercise.name}: ${line}`),
+      );
+      expect(vague, `says nothing usable: ${vague.join(' | ')}`).toEqual([]);
+    });
+
+    it('repeats none of the gym myths we decided to leave out', () => {
+      // Each of these is in the library's own rules as something NOT to
+      // say, because each is either false or unenforceable. A line that
+      // reintroduces one has to be noticed, not argued about later.
+      const myths: Array<[RegExp, string]> = [
+        [/knees?\s+(should\s+)?(never|not)\s+(go|travel|pass)/i, 'knees past the toes'],
+        [/behind\s+the\s+neck/i, 'behind-the-neck pressing as a cue'],
+        [/breathe\s+out\s+on\s+the\s+way\s+up/i, 'breathing as a safety rule'],
+        [/never\s+lock\s+(out\s+)?(your\s+)?(elbows|knees)\b/i, 'never locking out'],
+      ];
+
+      const found: string[] = [];
+      for (const exercise of SHARED_EXERCISES) {
+        for (const line of [...exercise.dos, ...exercise.donts]) {
+          for (const [pattern, label] of myths) {
+            // The lat pulldown don't names behind-the-neck in order to
+            // forbid it, which is the opposite of repeating the myth.
+            if (label === 'behind-the-neck pressing as a cue' && /never|do not/i.test(line)) {
+              continue;
+            }
+            if (pattern.test(line)) found.push(`${exercise.name} (${label}): ${line}`);
+          }
+        }
+      }
+      expect(found, `gym folklore crept in: ${found.join(' | ')}`).toEqual([]);
+    });
+
+    it("names the don't that matters most first on the lifts that injure people", () => {
+      const byName = new Map(SHARED_EXERCISES.map((exercise) => [exercise.name, exercise]));
+
+      // The first line is the one people read. On these three it has to be
+      // the mechanism of the actual injury, not a secondary tidiness note.
+      expect(byName.get('Deadlift')!.donts[0]).toMatch(/round/i);
+      expect(byName.get('Barbell Back Squat')!.donts[0]).toMatch(/cave/i);
+      expect(byName.get('Lat Pulldown')!.donts[0]).toMatch(/behind your neck/i);
+    });
+
+    it('never duplicates a line between the dos and the donts of one exercise', () => {
+      const overlapping = SHARED_EXERCISES.filter((exercise) =>
+        exercise.dos.some((line) => exercise.donts.includes(line)),
+      ).map((exercise) => exercise.name);
+      expect(overlapping).toEqual([]);
+    });
+  });
 });

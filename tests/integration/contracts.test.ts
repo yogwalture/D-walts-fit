@@ -294,3 +294,45 @@ describe('the lint rules are wired up', () => {
     expect(result.ok, result.output.slice(-2000)).toBe(true);
   }, 180_000);
 });
+
+// =========================================================================
+
+/**
+ * The content security policy.
+ *
+ * It had no test until a browser check found that a gym's own exercise
+ * video could never load: `default-src 'self'` with no `media-src` meant
+ * the browser refused every externally hosted clip, so the feature shipped
+ * dead. Read from the middleware source rather than a running server,
+ * because the point is to notice the next directive that goes missing.
+ */
+describe('the content security policy', () => {
+  const read = async () => {
+    const { readFile } = await import('node:fs/promises');
+    return readFile('apps/web/middleware.ts', 'utf8');
+  };
+
+  it('lets a gym’s own exercise video load from wherever it is hosted', async () => {
+    const source = await read();
+    const media = source.match(/"media-src ([^"]+)"/);
+    expect(media, 'no media-src directive — video will not play').toBeTruthy();
+    expect(media![1]).toContain('https:');
+  });
+
+  it('still refuses the things it was written to refuse', async () => {
+    const source = await read();
+    // Widening media-src must not have widened anything that matters.
+    for (const directive of [
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "default-src 'self'",
+    ]) {
+      expect(source, `${directive} is gone`).toContain(directive);
+    }
+    expect(source, 'script-src must not allow unsafe-inline').not.toMatch(
+      /script-src[^"]*unsafe-inline/,
+    );
+  });
+});

@@ -503,6 +503,20 @@ const TABLES: TableSpec[] = [
     orderBy: { name: 'asc' },
   },
   {
+    /**
+     * The exercise rows themselves are shared and belong to the platform,
+     * so they are not in the export above — but the link a gym pasted to
+     * its own footage is the gym's, including on a shared exercise, and it
+     * leaves with them. The exercise is named rather than referenced by id,
+     * because an id into a table they do not get is not data.
+     */
+    name: 'exercise-videos',
+    describes: 'Video links you attached to exercises',
+    model: 'exerciseClip',
+    columns: ['exerciseId', 'title', 'url', 'createdAt'],
+    orderBy: { createdAt: 'asc' },
+  },
+  {
     name: 'activity-log',
     describes: 'Who changed what, including anything we did on your account',
     model: 'auditLog',
