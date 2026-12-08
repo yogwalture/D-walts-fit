@@ -211,7 +211,14 @@ async function seedSharedExercises() {
     const slug = exercise.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     const existing = await prisma.exercise.findFirst({
       where: { organizationId: null, name: exercise.name },
-      select: { id: true, instructions: true, cautions: true, category: true },
+      select: {
+        id: true,
+        instructions: true,
+        cautions: true,
+        category: true,
+        dos: true,
+        donts: true,
+      },
     });
 
     if (!existing) {
@@ -227,16 +234,23 @@ async function seedSharedExercises() {
           category: exercise.category,
           instructions: exercise.instructions,
           cautions: exercise.cautions,
+          dos: exercise.dos,
+          donts: exercise.donts,
         },
       });
       created += 1;
       continue;
     }
 
+    const sameLines = (stored: string[], wanted: string[]) =>
+      stored.length === wanted.length && stored.every((line, i) => line === wanted[i]);
+
     const stale =
       existing.instructions !== exercise.instructions ||
       existing.cautions !== exercise.cautions ||
-      existing.category !== exercise.category;
+      existing.category !== exercise.category ||
+      !sameLines(existing.dos, exercise.dos) ||
+      !sameLines(existing.donts, exercise.donts);
 
     if (stale) {
       await prisma.exercise.update({
@@ -249,6 +263,8 @@ async function seedSharedExercises() {
           category: exercise.category,
           instructions: exercise.instructions,
           cautions: exercise.cautions,
+          dos: exercise.dos,
+          donts: exercise.donts,
         },
       });
       updated += 1;
