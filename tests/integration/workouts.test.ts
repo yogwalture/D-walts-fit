@@ -23,6 +23,8 @@ import {
   createMember,
   listExercises,
   createExercise,
+  setExerciseClip,
+  removeExerciseClip,
   createWorkoutPlan,
   listWorkoutPlans,
   getWorkoutPlan,
@@ -173,6 +175,162 @@ describe('the exercise library', () => {
 
     const rows = await listExercises(mine.ctx, mine.permissions, {});
     expect(rows.map((row) => row.name)).not.toContain(name);
+  });
+
+  it('carries the do\u2019s and don\u2019ts the member reads mid-set', async () => {
+    const gym = await freshGym('Coaching');
+    const rows = await listExercises(gym.ctx, gym.permissions, { search: 'Deadlift' });
+
+    const deadlift = rows.find((row) => row.name === 'Deadlift');
+    expect(deadlift).toBeTruthy();
+    expect(deadlift!.dos.length).toBeGreaterThan(1);
+    expect(deadlift!.donts[0]).toMatch(/round/i);
+  });
+});
+
+// =========================================================================
+
+/**
+ * A gym's own footage.
+ *
+ * The clip hangs off a shared exercise row that belongs to no gym, which is
+ * the whole reason it needs a table of its own. What matters here is that a
+ * gym can attach one to any exercise it can see, that the clip comes back
+ * on the read without a second query, and that it is unambiguously that
+ * gym's — the isolation suite proves the last one at the database level,
+ * and this proves the service does not undo it.
+ */
+describe('a gym\u2019s own exercise video', () => {
+  it('attaches to a shared library exercise and comes back on the read', async () => {
+    const gym = await freshGym('Clips');
+    const [exerciseId] = await someExercises(gym);
+
+    await setExerciseClip(gym.ctx, gym.permissions, {
+      exerciseId: exerciseId!,
+      url: 'https://videos.example.com/our-lat-pulldown.mp4',
+      title: 'Our machine',
+    });
+
+    const rows = await listExercises(gym.ctx, gym.permissions, {});
+    const row = rows.find((candidate) => candidate.id === exerciseId);
+
+    expect(row!.gymClip?.url).toBe('https://videos.example.com/our-lat-pulldown.mp4');
+    expect(row!.gymClip?.title).toBe('Our machine');
+    // Attaching a clip must not make a shared row look like the gym's own.
+    expect(row!.isOwn).toBe(false);
+  });
+
+  it('replaces rather than duplicating when set twice', async () => {
+    const gym = await freshGym('Clips replace');
+    const [exerciseId] = await someExercises(gym);
+
+    await setExerciseClip(gym.ctx, gym.permissions, {
+      exerciseId: exerciseId!,
+      url: 'https://videos.example.com/first.mp4',
+    });
+    await setExerciseClip(gym.ctx, gym.permissions, {
+      exerciseId: exerciseId!,
+      url: 'https://videos.example.com/second.mp4',
+    });
+
+    const clips = await db.exerciseClip.findMany({
+      where: { organizationId: gym.organizationId, exerciseId: exerciseId! },
+    });
+    expect(clips).toHaveLength(1);
+    expect(clips[0]!.url).toBe('https://videos.example.com/second.mp4');
+  });
+
+  it('refuses anything that is not an https link', async () => {
+    const gym = await freshGym('Clips validate');
+    const [exerciseId] = await someExercises(gym);
+
+    // A typed-in typo would otherwise reach a member's screen as a video
+    // that silently never plays.
+    await expect(
+      setExerciseClip(gym.ctx, gym.permissions, { exerciseId: exerciseId!, url: 'our-video.mp4' }),
+    ).rejects.toThrow(AppError);
+
+    await expect(
+      setExerciseClip(gym.ctx, gym.permissions, {
+        exerciseId: exerciseId!,
+        url: 'http://videos.example.com/insecure.mp4',
+      }),
+    ).rejects.toThrow(/https/i);
+  });
+
+  it('refuses an exercise the gym cannot see', async () => {
+    const mine = await freshGym('Clip mine');
+    const theirs = await freshGym('Clip theirs');
+
+    const hidden = await createExercise(theirs.ctx, theirs.permissions, {
+      name: `Their machine ${unique()}`,
+      muscleGroup: 'Back',
+    });
+
+    await expect(
+      setExerciseClip(mine.ctx, mine.permissions, {
+        exerciseId: hidden.id,
+        url: 'https://videos.example.com/x.mp4',
+      }),
+    ).rejects.toThrow(AppError);
+  });
+
+  it('removes only the acting gym\u2019s clip', async () => {
+    const mine = await freshGym('Clip remove mine');
+    const theirs = await freshGym('Clip remove theirs');
+    const [exerciseId] = await someExercises(mine);
+
+    // Both gyms film the same shared exercise.
+    await setExerciseClip(mine.ctx, mine.permissions, {
+      exerciseId: exerciseId!,
+      url: 'https://videos.example.com/mine.mp4',
+    });
+    await setExerciseClip(theirs.ctx, theirs.permissions, {
+      exerciseId: exerciseId!,
+      url: 'https://videos.example.com/theirs.mp4',
+    });
+
+    const result = await removeExerciseClip(mine.ctx, mine.permissions, {
+      exerciseId: exerciseId!,
+    });
+    expect(result.removed).toBe(true);
+
+    // Scoped to the two gyms in play: the exercise is a shared library row,
+    // so earlier tests in this file have clips on it too.
+    const survivors = await db.exerciseClip.findMany({
+      where: {
+        exerciseId: exerciseId!,
+        organizationId: { in: [mine.organizationId, theirs.organizationId] },
+      },
+    });
+    expect(survivors.map((clip) => clip.organizationId)).toEqual([theirs.organizationId]);
+  });
+
+  it('reaches the member on their own workout', async () => {
+    const gym = await freshGym('Clip member');
+    const exerciseIds = await someExercises(gym);
+
+    await setExerciseClip(gym.ctx, gym.permissions, {
+      exerciseId: exerciseIds[0]!,
+      url: 'https://videos.example.com/member-sees-this.mp4',
+      title: 'Our rack',
+    });
+
+    const plan = await createWorkoutPlan(gym.ctx, gym.permissions, simplePlan(exerciseIds));
+    await assignWorkoutPlan(gym.ctx, gym.permissions, {
+      action: 'assign',
+      memberId: gym.memberId,
+      planId: plan.id,
+    });
+
+    const workout = await myWorkout(gym.asMember, gym.permissions);
+    const item = workout!.days
+      .flatMap((day) => day.items)
+      .find((candidate) => candidate.gymClip !== null);
+
+    expect(item, 'the member never saw the clip').toBeTruthy();
+    expect(item!.gymClip!.url).toBe('https://videos.example.com/member-sees-this.mp4');
+    expect(item!.dos.length).toBeGreaterThan(0);
   });
 });
 
