@@ -4,6 +4,7 @@ import { requireActor } from '@/lib/current-session';
 import { memberContextOf } from '@/lib/tenant';
 import { Card, EmptyState } from '@/components/ui';
 import { WorkoutDay } from './day';
+import { StartSession } from './start';
 
 export const metadata: Metadata = { title: 'Workout' };
 export const dynamic = 'force-dynamic';
@@ -39,6 +40,12 @@ export default async function MyWorkoutPage() {
     );
   }
 
+  // The day the plan says is next, which is what the Start button opens.
+  const next =
+    workout.days.find((day) => day.id === workout.suggestedDayId) ??
+    workout.days.find((day) => !day.isRestDay) ??
+    null;
+
   return (
     <div className="mx-auto max-w-lg space-y-4">
       <div>
@@ -67,6 +74,15 @@ export default async function MyWorkoutPage() {
           </div>
         </div>
       </Card>
+
+      {/*
+        * The session to do now, one tap away.
+        *
+        * Reading a plan and doing a plan are different jobs: the cards
+        * below are the first, this is the second. It leads the page because
+        * somebody who opened this screen is usually already at the gym.
+        */}
+      {next && !next.isRestDay && <StartSession day={next} />}
 
       {workout.days.map((day) => (
         <WorkoutDay
