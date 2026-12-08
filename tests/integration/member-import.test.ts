@@ -604,3 +604,151 @@ describe('an import belongs to one gym', () => {
     await db.memberImport.delete({ where: { id: theirs.id } });
   });
 });
+
+
+describe('a big file finishes, however slow the database is', () => {
+  /**
+   * The bug this is here to prevent.
+   *
+   * A real gym uploaded 221 members and nothing arrived. The file was
+   * fine: every row parsed, zero invalid. The commit asked for 200 rows
+   * in one request, each row costing three round trips to a database in
+   * another country, and the host killed the request at two minutes. The
+   * gym saw "something went wrong on our side", tried again the next day,
+   * and got the same. Twice, on good data.
+   *
+   * A row count alone can never be safe, because how long a row takes is
+   * not a property of this code. The commit stops on a clock as well, and
+   * says there is more to do.
+   */
+  const rows = 120;
+  const file = [
+    'Name,Mobile',
+    ...Array.from({ length: rows }, (_, i) => `Member ${i + 1},98${String(31000000 + i)}`),
+  ].join('\n');
+
+  let importId: string;
+
+  it('stages every row', async () => {
+    const preview = await stageImport(ctx, owner, {
+      bytes: csv(file),
+      filename: 'big.csv',
+    });
+    importId = preview.importId;
+    expect(preview.totalRows).toBe(rows);
+    expect(preview.validRows).toBe(rows);
+  });
+
+  it('asks for far more than a request could finish, and survives it', async () => {
+    /**
+     * How many calls this takes depends on how fast the database answers,
+     * which is the whole point: against a local database it finishes in
+     * one, against one in another country it will not. Either way the
+     * accounting has to add up after every call and the loop has to end.
+     */
+    let guard = 0;
+    let last = await commitImport(ctx, owner, { importId, batchSize: 500 });
+    expect(last.created, 'a call must always make progress').toBeGreaterThan(0);
+    expect(last.created + last.remaining, 'no row may go missing').toBe(rows);
+
+    while (last.hasMore) {
+      guard += 1;
+      expect(guard, 'the commit should converge, not loop').toBeLessThan(200);
+      last = await commitImport(ctx, owner, { importId, batchSize: 500 });
+      expect(last.created + last.remaining).toBe(rows);
+    }
+
+    expect(last.status).toBe('COMPLETED');
+    expect(last.created).toBe(rows);
+    expect(last.remaining).toBe(0);
+
+    const members = await listMembers(ctx, owner, { search: '9831', pageSize: 500 });
+    expect(members.total).toBe(rows);
+  });
+});
+
+describe('an import left half-done can be finished', () => {
+  /**
+   * Staging a file and creating the members are two steps, and only the
+   * first one survived a closed tab. The rows, the mapping and the branch
+   * all sat on the server, but the only thing that could finish the job
+   * lived in one page's memory — so a failed commit stranded a good file
+   * and the only way forward was to upload it again.
+   */
+  const file = [
+    'Name,Mobile',
+    ...Array.from({ length: 12 }, (_, i) => `Later ${i + 1},97${String(41000000 + i)}`),
+  ].join('\n');
+
+  it('picks up exactly where it stopped, without the file', async () => {
+    const preview = await stageImport(ctx, owner, { bytes: csv(file), filename: 'half.csv' });
+
+    // A partial commit, as though the request had died after the first few.
+    const partial = await commitImport(ctx, owner, { importId: preview.importId, batchSize: 5 });
+    expect(partial.hasMore).toBe(true);
+    expect(partial.created).toBe(5);
+
+    // Nothing is re-read from the upload: only the import's own id.
+    let last = await commitImport(ctx, owner, { importId: preview.importId, batchSize: 500 });
+    while (last.hasMore) last = await commitImport(ctx, owner, { importId: preview.importId, batchSize: 500 });
+
+    expect(last.status).toBe('COMPLETED');
+    expect(last.created, 'every row, counted once').toBe(12);
+  });
+
+  it('refuses to run twice over a finished import', async () => {
+    const preview = await stageImport(ctx, owner, {
+      bytes: csv('Name,Mobile\nOnce Only,9951000001'),
+      filename: 'once.csv',
+    });
+    let last = await commitImport(ctx, owner, { importId: preview.importId, batchSize: 500 });
+    while (last.hasMore) last = await commitImport(ctx, owner, { importId: preview.importId, batchSize: 500 });
+
+    await expect(
+      commitImport(ctx, owner, { importId: preview.importId, batchSize: 500 }),
+    ).rejects.toThrow(/already been committed/i);
+  });
+});
+
+
+describe('a stale staged import cannot duplicate a gym', () => {
+  /**
+   * The near-miss that this is here to prevent.
+   *
+   * Duplicates are decided when a file is staged. A real gym staged the
+   * same list twice, neither finished, and both sat marked VALID because
+   * at that moment nobody from the file was a member yet. Once the first
+   * one was finally committed, the second still believed all 220 numbers
+   * were free — and a member's phone is indexed, not unique, so nothing
+   * underneath would have refused the second copy. Finishing it would
+   * have given the gym every member twice, silently.
+   */
+  const file = [
+    'Name,Mobile',
+    ...Array.from({ length: 8 }, (_, i) => `Twice ${i + 1},96${String(51000000 + i)}`),
+  ].join('\n');
+
+  it('skips anyone who became a member after the file was staged', async () => {
+    // Both staged up front, exactly as the gym did it.
+    const first = await stageImport(ctx, owner, { bytes: csv(file), filename: 'a.csv' });
+    const second = await stageImport(ctx, owner, { bytes: csv(file), filename: 'b.csv' });
+
+    expect(second.validRows, 'staged before anyone existed, so all look new').toBe(8);
+
+    let run = await commitImport(ctx, owner, { importId: first.importId, batchSize: 500 });
+    while (run.hasMore) run = await commitImport(ctx, owner, { importId: first.importId, batchSize: 500 });
+    expect(run.created).toBe(8);
+
+    // The second one is now stale. It must notice.
+    let repeat = await commitImport(ctx, owner, { importId: second.importId, batchSize: 500 });
+    while (repeat.hasMore) {
+      repeat = await commitImport(ctx, owner, { importId: second.importId, batchSize: 500 });
+    }
+
+    expect(repeat.created, 'nobody should be created twice').toBe(0);
+    expect(repeat.skipped).toBe(8);
+
+    const members = await listMembers(ctx, owner, { search: '9651', pageSize: 100 });
+    expect(members.total, 'eight people, not sixteen').toBe(8);
+  });
+});
