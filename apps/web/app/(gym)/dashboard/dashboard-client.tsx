@@ -285,8 +285,17 @@ export function DashboardClient({
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-12 pb-4">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+    /*
+     * The order differs by screen, on purpose.
+     *
+     * On a laptop the figures lead, because the eye takes in four numbers
+     * across in one go. On a phone they would be two screens of scrolling
+     * before anything you can act on, so there the running order is act,
+     * then chase, then read: quick actions, what needs you, and the
+     * figures after. Same markup, same data — only the order moves.
+     */
+    <div className="mx-auto flex max-w-5xl flex-col gap-12 pb-4">
+      <header className="order-1 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-[1.75rem] font-semibold tracking-tight text-ink sm:text-3xl">
             {greeting}, {firstName}
@@ -301,12 +310,12 @@ export function DashboardClient({
           </p>
         </div>
 
-        <label className="flex items-center gap-2 text-sm text-ink-muted">
+        <label className="flex w-full items-center gap-2 text-sm text-ink-muted sm:w-auto">
           <span className="sr-only sm:not-sr-only">Showing</span>
           <select
             value={range}
             onChange={(event) => pick(event.target.value)}
-            className="input w-auto py-1.5"
+            className="input min-h-11 w-full sm:min-h-0 sm:w-auto sm:py-1.5"
             aria-label="Date range"
           >
             {RANGES.map((option) => (
@@ -319,7 +328,7 @@ export function DashboardClient({
       </header>
 
       {failed && (
-        <p className="rounded-card border border-line bg-surface px-5 py-3 text-base text-danger">
+        <p className="order-2 rounded-card border border-line bg-surface px-5 py-3 text-base text-danger">
           Those figures did not load.{' '}
           <button
             type="button"
@@ -331,20 +340,28 @@ export function DashboardClient({
         </p>
       )}
 
-      <Figures figures={figures} busy={busy} />
+      <div className="order-5 lg:order-3">
+        <Figures figures={figures} busy={busy} />
+      </div>
 
-      {canSeeMoney && <Figures figures={moneyFigures} busy={busy} />}
+      {canSeeMoney && (
+        <div className="order-6 lg:order-4">
+          <Figures figures={moneyFigures} busy={busy} />
+        </div>
+      )}
 
-      <NeedsYou items={items} />
+      <div className="order-4 lg:order-5">
+        <NeedsYou items={items} />
+      </div>
 
       {quickActions.length > 0 && (
-        <nav aria-label="Quick actions">
+        <nav aria-label="Quick actions" className="order-3 lg:order-6">
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {quickActions.map((action) => (
               <li key={action.href}>
                 <Link
                   href={action.href}
-                  className="flex h-full flex-col justify-center rounded-card border border-line bg-surface px-4 py-3.5 text-center transition-all hover:-translate-y-0.5 hover:border-accent hover:shadow-card"
+                  className="flex h-full min-h-[4.5rem] flex-col justify-center rounded-card border border-line bg-surface px-4 py-3.5 text-center transition-all hover:-translate-y-0.5 hover:border-accent hover:shadow-card active:border-accent active:bg-canvas sm:min-h-0"
                 >
                   <span className="text-base font-semibold text-ink">{action.label}</span>
                   <span className="mt-0.5 text-sm text-ink-muted">{action.hint}</span>
@@ -355,14 +372,18 @@ export function DashboardClient({
         </nav>
       )}
 
-      <TrendChart
-        revenue={charts.revenue}
-        attendance={charts.attendance}
-        joins={charts.joins}
-        canSeeMoney={canSeeMoney}
-      />
+      <div className="order-7">
+        <TrendChart
+          revenue={charts.revenue}
+          attendance={charts.attendance}
+          joins={charts.joins}
+          canSeeMoney={canSeeMoney}
+        />
+      </div>
 
-      <CallList lists={callLists} canCollect={canCollect} gymName={gymName} />
+      <div className="order-8">
+        <CallList lists={callLists} canCollect={canCollect} gymName={gymName} />
+      </div>
     </div>
   );
 }

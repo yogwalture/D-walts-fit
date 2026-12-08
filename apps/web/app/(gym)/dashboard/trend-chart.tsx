@@ -100,7 +100,7 @@ export function TrendChart({
         <div
           role="group"
           aria-label="Which figure to chart"
-          className="inline-flex rounded-control border border-line bg-surface p-0.5"
+          className="inline-flex w-full rounded-control border border-line bg-surface p-0.5 sm:w-auto"
         >
           {available.map((option) => {
             const on = option.key === series.key;
@@ -110,10 +110,10 @@ export function TrendChart({
                 type="button"
                 onClick={() => setActive(option.key)}
                 aria-pressed={on}
-                className={`rounded-[6px] px-3 py-1.5 text-sm font-medium transition-colors ${
+                className={`min-h-11 flex-1 rounded-[6px] px-3 text-sm font-medium transition-colors sm:min-h-0 sm:flex-none sm:py-1.5 ${
                   on
                     ? 'bg-ink text-surface'
-                    : 'text-ink-muted hover:bg-surface-muted hover:text-ink'
+                    : 'text-ink-muted hover:bg-surface-muted hover:text-ink active:bg-surface-muted'
                 }`}
               >
                 {option.label}
@@ -128,7 +128,7 @@ export function TrendChart({
           Nothing to chart yet — {series.noun} will appear here as the months go by.
         </p>
       ) : (
-        <div className="h-64 w-full">
+        <div className="h-56 w-full sm:h-64">
           <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -8 }}>
               <defs>

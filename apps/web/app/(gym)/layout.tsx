@@ -11,6 +11,8 @@ import { OrganizationSwitcher } from '@/components/organization-switcher';
  * and an owner sees all of them — without a single role check in the markup.
  */
 
+import { MobileNav } from './mobile-nav';
+
 interface NavItem {
   href: string;
   label: string;
@@ -175,6 +177,21 @@ const NAVIGATION: NavSection[] = [
   },
 ];
 
+
+/**
+ * The four destinations that get their own place on the bottom bar.
+ *
+ * Chosen by what reception touches all day, not by what the sidebar lists
+ * first. Anything a role cannot see is dropped and the bar closes up, so a
+ * trainer sees three and an owner sees four — never a tab that refuses.
+ */
+const PRIMARY: Array<{ href: string; label: string; icon: string; permission?: string }> = [
+  { href: '/dashboard', label: 'Home', icon: 'home', permission: 'analytics.dashboard.read' },
+  { href: '/members', label: 'Members', icon: 'members', permission: 'members.member.read' },
+  { href: '/attendance/today', label: 'Check in', icon: 'checkin', permission: 'attendance.record.read' },
+  { href: '/finance/payments', label: 'Money', icon: 'money', permission: 'finance.payment.read' },
+];
+
 export default async function GymLayout({ children }: { children: React.ReactNode }) {
   const session = await requireSession('/dashboard');
 
@@ -266,8 +283,24 @@ export default async function GymLayout({ children }: { children: React.ReactNod
           )}
         </header>
 
-        <main className="min-w-0 flex-1 p-4 lg:p-6">{children}</main>
+        {/* Room for the bottom bar, which floats over the page. */}
+        <main className="min-w-0 flex-1 p-4 pb-24 lg:p-6 lg:pb-6">{children}</main>
       </div>
+
+      <MobileNav
+        primary={PRIMARY.filter(
+          (item) => !item.permission || holds(session, item.permission),
+        ).map(({ href, label, icon }) => ({ href, label, icon }))}
+        sections={sections.map((section) => ({
+          heading: section.heading,
+          items: section.items.map((item) => ({
+            href: item.href,
+            label: item.label,
+            locked: item.locked,
+          })),
+        }))}
+        gymName={gymName}
+      />
     </div>
   );
 }

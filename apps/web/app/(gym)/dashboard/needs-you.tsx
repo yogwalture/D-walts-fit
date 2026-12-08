@@ -52,7 +52,7 @@ export function NeedsYou({ items }: { items: Item[] }) {
           <li key={item.key}>
             <Link
               href={item.href}
-              className="group flex items-center gap-4 px-5 py-4 transition-colors hover:bg-canvas"
+              className="group flex min-h-16 items-center gap-4 px-5 py-4 transition-colors hover:bg-canvas active:bg-canvas"
             >
               <span aria-hidden className={`h-2 w-2 shrink-0 rounded-full ${DOT[item.tone]}`} />
 

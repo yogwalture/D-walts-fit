@@ -56,10 +56,13 @@ const config: Config = {
       keyframes: {
         shimmer: { '100%': { transform: 'translateX(100%)' } },
         'fade-in': { from: { opacity: '0', transform: 'translateY(4px)' }, to: { opacity: '1', transform: 'none' } },
+        // The More sheet comes up from the bar it was opened from.
+        'slide-up': { from: { transform: 'translateY(12px)', opacity: '0' }, to: { transform: 'none', opacity: '1' } },
       },
       animation: {
         shimmer: 'shimmer 1.6s infinite',
         'fade-in': 'fade-in 160ms ease-out',
+        'slide-up': 'slide-up 180ms cubic-bezier(0.16, 1, 0.3, 1)',
       },
     },
   },
