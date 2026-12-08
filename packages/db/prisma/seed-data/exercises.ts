@@ -19,6 +19,8 @@
  * skip all of them.
  */
 
+import { COACHING } from './coaching.js';
+
 export type Difficulty = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED';
 
 export interface SeedExercise {
@@ -31,9 +33,16 @@ export interface SeedExercise {
   category: string;
   instructions: string;
   cautions: string | null;
+  /** What to get right, in the order it matters. From coaching.ts. */
+  dos: string[];
+  /** The mistakes that actually hurt people. From coaching.ts. */
+  donts: string[];
 }
 
-export const SHARED_EXERCISES: SeedExercise[] = [
+/** Everything but the coaching lists, which coaching.ts holds by name. */
+type SeedExerciseBase = Omit<SeedExercise, 'dos' | 'donts'>;
+
+const EXERCISES: SeedExerciseBase[] = [
   // ------------------------------------------------------------- chest ---
   {
     name: 'Barbell Bench Press',
@@ -1642,3 +1651,34 @@ export const SHARED_EXERCISES: SeedExercise[] = [
     cautions: null,
   },
 ];
+
+/**
+ * The library, with each exercise's coaching lists joined on by name.
+ *
+ * The two checks below run at import, which means a missing or misspelled
+ * entry in coaching.ts stops the seed and the test suite immediately
+ * rather than quietly shipping an exercise with an empty do's list. There
+ * is no sensible fallback for coaching content: a blank list on the screen
+ * is worse than a build that refuses to start.
+ */
+const missing = EXERCISES.filter((exercise) => !COACHING[exercise.name]).map((e) => e.name);
+if (missing.length > 0) {
+  throw new Error(
+    `coaching.ts has no do's and don'ts for: ${missing.join(', ')}`,
+  );
+}
+
+const orphaned = Object.keys(COACHING).filter(
+  (name) => !EXERCISES.some((exercise) => exercise.name === name),
+);
+if (orphaned.length > 0) {
+  throw new Error(
+    `coaching.ts names exercises that are not in the library: ${orphaned.join(', ')}`,
+  );
+}
+
+export const SHARED_EXERCISES: SeedExercise[] = EXERCISES.map((exercise) => ({
+  ...exercise,
+  dos: COACHING[exercise.name]!.dos,
+  donts: COACHING[exercise.name]!.donts,
+}));
