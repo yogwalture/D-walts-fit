@@ -643,6 +643,16 @@ export interface CommitResult {
  * skipped unless `includeDuplicates` says otherwise, because a gym knows its
  * own families better than this does.
  */
+/**
+ * How long one commit call will spend creating members.
+ *
+ * Well inside the request limit of a shared host, with room for the
+ * surrounding queries and for a row that happens to be slow. The client
+ * keeps calling while `hasMore` is true, so a smaller budget only means
+ * more requests, never a lost row.
+ */
+const COMMIT_BUDGET_MS = 20_000;
+
 export async function commitImport(
   ctx: ImportContext,
   permissions: ResolvedPermissions,
@@ -710,10 +720,60 @@ export async function commitImport(
       select: { id: true, rowNumber: true, parsed: true },
     });
 
+    /**
+     * Who is already a member, checked again now rather than at upload.
+     *
+     * Duplicates are worked out when the file is staged, against the
+     * members who existed at that moment. A staged import can sit for days
+     * — and this one did — so by the time it is committed those decisions
+     * can be stale. A phone number is indexed but not unique, so nothing
+     * underneath would refuse the second copy: the gym would simply end up
+     * with every member twice and no error anywhere.
+     *
+     * One query for the batch, not one per row: the rows about to be
+     * written are the only numbers worth asking about.
+     */
+    const phonesInBatch = batch
+      .map((row) => ((row.parsed ?? {}) as ParsedRow).phone)
+      .filter((phone): phone is string => Boolean(phone));
+
+    const taken = new Set(
+      phonesInBatch.length === 0
+        ? []
+        : (
+            await tx.member.findMany({
+              where: { phone: { in: phonesInBatch }, deletedAt: null },
+              select: { phone: true },
+              // Bounded by the batch itself: it can match at most one
+              // member per number asked about.
+              take: phonesInBatch.length,
+            })
+          ).map((member) => member.phone),
+    );
+
     let created = 0;
     let skipped = 0;
 
+    /**
+     * Stop on the clock, not just on the row count.
+     *
+     * A batch size alone cannot be safe, because the time a row takes is
+     * not a property of this code -- it is three round trips to whichever
+     * region the database happens to live in. At 500ms a row, the default
+     * batch of 200 needed about a hundred and five seconds and the host
+     * killed the request at a hundred and twenty. The import then returned
+     * 500, every time, on a file that was perfectly good: 221 members
+     * parsed, zero imported, twice.
+     *
+     * A deadline holds whatever the latency turns out to be. Rows past it
+     * are simply left for the next call, which already recounts what is
+     * outstanding, so stopping early costs nothing but another request.
+     */
+    const deadline = Date.now() + COMMIT_BUDGET_MS;
+
     for (const row of batch) {
+      if (created + skipped > 0 && Date.now() > deadline) break;
+
       if (skip.has(row.rowNumber)) {
         await tx.memberImportRow.update({
           where: { id: row.id },
@@ -728,6 +788,18 @@ export async function commitImport(
         await tx.memberImportRow.update({
           where: { id: row.id },
           data: { status: 'INVALID' },
+        });
+        skipped += 1;
+        continue;
+      }
+
+      // Already a member, whatever this row was marked as when the file
+      // was read. Including duplicates is still a deliberate choice the
+      // gym can make; arriving at one by accident is not.
+      if (!input.includeDuplicates && taken.has(parsed.phone)) {
+        await tx.memberImportRow.update({
+          where: { id: row.id },
+          data: { status: 'DUPLICATE' },
         });
         skipped += 1;
         continue;
@@ -785,6 +857,8 @@ export async function commitImport(
         data: { status: 'CREATED', memberId: member.id },
       });
 
+      // So two rows of the same file cannot both get through either.
+      taken.add(parsed.phone);
       created += 1;
     }
 
