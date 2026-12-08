@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ExerciseCoaching } from '@/components/exercise-coaching';
 
 /**
  * The session, one exercise at a time, on a phone held at the rack.
@@ -30,6 +31,10 @@ export interface SessionItem {
   muscleGroup: string;
   instructions: string | null;
   cautions: string | null;
+  dos: string[];
+  donts: string[];
+  coachVideoUrl: string | null;
+  gymClip: { id: string; url: string; title: string | null } | null;
   sets: number | null;
   reps: string | null;
   weightKg: string | null;
@@ -285,7 +290,9 @@ export function SessionPlayer({ day, onClose }: { day: SessionDay; onClose: () =
           </p>
         )}
 
-        <ul className="space-y-2">
+        {/* Labelled so a screen reader announces what the rows are, and so a
+            test can count set rows without catching every other list. */}
+        <ul aria-label="Sets" className="space-y-2">
           {rows.map((row, setIndex) => (
             <li
               key={setIndex}
@@ -340,14 +347,28 @@ export function SessionPlayer({ day, onClose }: { day: SessionDay; onClose: () =
           ))}
         </ul>
 
-        {item.instructions && (
+        {/*
+          Collapsed by default, and deliberately so. A member who already
+          knows the lift wants the set rows and the rest timer, not a wall
+          of coaching above them; a member who does not know it taps once.
+          The clip loads only when opened, which also keeps the session
+          light on a phone connection.
+        */}
+        {(item.instructions ||
+          item.dos.length > 0 ||
+          item.donts.length > 0 ||
+          item.coachVideoUrl ||
+          item.gymClip) && (
           <details className="rounded-card border border-line bg-surface">
-            <summary className="cursor-pointer list-none px-4 py-3 text-sm font-medium text-ink-muted">
-              How it is done
+            <summary className="flex min-h-11 cursor-pointer list-none items-center px-4 py-3 text-sm font-medium text-ink-muted">
+              {item.coachVideoUrl || item.gymClip ? 'Watch and check your form' : 'How it is done'}
             </summary>
-            <p className="border-t border-line px-4 py-3 text-base leading-relaxed text-ink-muted">
-              {item.instructions}
-            </p>
+            <div className="space-y-3.5 border-t border-line px-4 py-3.5">
+              {item.instructions && (
+                <p className="text-base leading-relaxed text-ink-muted">{item.instructions}</p>
+              )}
+              <ExerciseCoaching coaching={item} />
+            </div>
           </details>
         )}
 
