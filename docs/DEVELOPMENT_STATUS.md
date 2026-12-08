@@ -98,6 +98,8 @@ only when real credentials have been used and a real call has succeeded.
 | Loading states | One per page segment (39); a test fails on any page without one. Tap to visible change measured at **2ms** |
 | Member bottom bar | Five tabs in five columns with icons, current-page marking and safe-area padding — verified by signing a real member in at 390px |
 | Exercise library | **144 shared exercises** with coaching notes and cautions, plus a gym's own; browsable and searchable at `/fitness/exercises` |
+| Do's and don'ts | **685 coaching lines across all 144 exercises** — what to get right and the mistakes that actually hurt people, shown on the library card and inside the guided session |
+| A gym's own exercise video | Paste a link on any exercise, shared library included; plays inline on the card and mid-session, falls back to a link when the file is not directly playable. Its own per-gym table, so one gym's footage is invisible to every other |
 | Guided workout session | One exercise at a time with last time's numbers, a box per set and a self-starting rest timer; the whole day logged in one request |
 | Shared-library isolation | Every gym reads it, none can edit or delete it — enforced by two RLS policies and three tests, after the delete hole was found and closed |
 | **Phase 2 browser suite — 64 checks** | **Playwright: registration, plan, sale, check-in, payment, dashboard, edit, invoices, PDF, freeze — zero console errors** |
@@ -417,6 +419,40 @@ Recorded because each one says something about where the bugs actually are.
 ---
 
 ## Changelog
+
+**8 December 2026 — Do's, don'ts, and a gym's own footage**
+
+The library had instructions — how the lift is performed — and a caution
+where one was warranted. What it did not have is the thing a trainer
+actually repeats on the floor: the two or three cues that decide whether a
+set is worth doing, and the specific mistakes that hurt people. All 144
+exercises now carry both, **685 lines in all**, written to rules that are
+enforced by tests rather than by good intentions: every line is one
+correction a member can check mid-set, don'ts name a real mechanism, and
+gym folklore is excluded on purpose — knees travelling past the toes is
+normal in a squat, and a test fails if that cue or three others like it
+ever creep back in.
+
+Alongside them, a gym can now attach **its own video** to any exercise,
+shared library entries included. A member standing in front of this gym's
+lat pulldown is better served by footage of that machine than by a generic
+demonstration of a different one. The clip lives in its own per-gym table,
+because the shared exercise row belongs to no gym and is writable by none;
+the isolation suite proves a gym cannot see or delete another's clip even
+though both hang off the same shared exercise.
+
+Two things the browser run caught that nothing else would have. The content
+security policy had no `media-src`, so `default-src 'self'` silently
+refused every externally hosted clip — the feature would have shipped
+dead, and there is now a test on the policy itself. And the player was
+asked to prove it loads rather than merely renders: a `<video>` pointed at
+a page rather than a file is a black rectangle that never plays, so
+anything not plainly a video file is offered as a link instead.
+
+What is still absent is the AI-generated presenter clips: nothing has been
+produced, and `coachVideoUrl` is null on every row. The capability is
+built and the field is empty, which is the only honest state until the
+clips exist and have been checked for accuracy.
 
 **7 December 2026 — The workout module had no exercises in it**
 
