@@ -9,6 +9,7 @@
  *   BASE_URL=http://127.0.0.1:3260 node tests/e2e/fitness-browser.mjs
  */
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const resolvePlaywright = () => {
@@ -112,6 +113,76 @@ check(
   `${firstNotes.slice(0, 70)}…`,
 );
 
+// ------------------------------------------------------- the coaching ---
+// What the member reads mid-set. The lists and the clip are the point of
+// the exercise module; a card that shows neither is a name and a tag.
+await page.fill('input[aria-label="Search exercises"]', 'Deadlift');
+await page.waitForTimeout(400);
+const deadlift = page.locator('details').first();
+await deadlift.locator('summary').click();
+await page.waitForTimeout(250);
+const coachingText = (await deadlift.innerText()).replace(/\s+/g, ' ');
+check(
+  "the card shows do's and don'ts",
+  /\bDo\b/.test(coachingText) && /Don.t/.test(coachingText) && /round/i.test(coachingText),
+  `${coachingText.slice(0, 80)}…`,
+);
+
+// A gym attaches its own footage to a shared library row. The clip is the
+// gym's; the exercise still belongs to nobody.
+//
+// The host is served by this test rather than reached over the network: the
+// assertion is about our player and our content security policy, not about
+// somebody else's CDN being up. Interception happens below CSP, so a policy
+// that blocked the fetch would still show up as a blocked-media console
+// error — which is exactly how the missing media-src was found.
+const clipBytes = readFileSync(new URL('../support/one-second.mp4', import.meta.url));
+await page.route('https://videos.example.com/**', (routed) =>
+  routed.fulfill({ status: 200, contentType: 'video/mp4', body: clipBytes }),
+);
+
+await deadlift.locator('button', { hasText: /Add our video/ }).click();
+await page.waitForTimeout(200);
+await deadlift.locator('input[name="url"]').fill('https://videos.example.com/our-rack.mp4');
+await deadlift.locator('input[name="title"]').fill('Our rack');
+await deadlift.locator('button[type="submit"]').click();
+await page.waitForTimeout(1200);
+
+await page.fill('input[aria-label="Search exercises"]', 'Deadlift');
+await page.waitForTimeout(400);
+const withClip = page.locator('details').first();
+await withClip.locator('summary').click();
+await page.waitForTimeout(400);
+const clipSrc = await withClip.locator('video').first().getAttribute('src').catch(() => null);
+check(
+  'the gym\u2019s own clip renders as a player',
+  clipSrc === 'https://videos.example.com/our-rack.mp4',
+  clipSrc ?? 'no video element',
+);
+
+// readyState > 0 means the browser got far enough to read the file's
+// metadata. That is what distinguishes a working player from a black
+// rectangle, and it is what the content security policy used to prevent.
+const ready = await withClip
+  .locator('video')
+  .first()
+  .evaluate(
+    (el) =>
+      new Promise((resolve) => {
+        if (el.readyState > 0) return resolve(el.readyState);
+        el.addEventListener('loadedmetadata', () => resolve(el.readyState), { once: true });
+        el.addEventListener('error', () => resolve(0), { once: true });
+        window.setTimeout(() => resolve(el.readyState), 5000);
+      }),
+  )
+  .catch(() => 0);
+check('the clip actually loads, not just renders', ready > 0, `readyState ${ready}`);
+check(
+  'the card offers to change or remove it once set',
+  (await withClip.locator('button', { hasText: /Change our video/ }).count()) === 1,
+);
+await page.screenshot({ path: '/tmp/exercise-coaching.png', fullPage: true });
+
 // Filtering happens in the browser, so it must not navigate.
 await page.fill('input[aria-label="Search exercises"]', 'squat');
 await page.waitForTimeout(400);
@@ -210,7 +281,7 @@ check('the session opens', await page.locator('[role="dialog"]').isVisible());
 const firstExercise = await page.locator('[role="dialog"] h3').first().textContent();
 check('it opens on the first exercise', Boolean(firstExercise), (firstExercise ?? '').trim());
 
-const setRows = await page.locator('[role="dialog"] li').count();
+const setRows = await page.locator('[role="dialog"] ul[aria-label="Sets"] > li').count();
 check('it shows one row per set', setRows === 3, `${setRows} sets`);
 
 // Fill the first set and tick it — that is what starts the rest timer.
@@ -222,6 +293,26 @@ const resting = (await page.locator('[role="dialog"]').innerText()).includes('Re
 check('ticking a set starts the rest timer', resting);
 
 await page.screenshot({ path: '/tmp/session-player.png' });
+
+// The coaching panel inside the session. Collapsed by default on purpose —
+// a member who knows the lift wants the set rows, not a wall of text — so
+// the check is that one tap opens it and the content is actually there.
+const coachingToggle = page
+  .locator('[role="dialog"] summary')
+  .filter({ hasText: /Watch and check your form|How it is done/ })
+  .first();
+check('the session offers the coaching panel', (await coachingToggle.count()) === 1);
+if (await coachingToggle.count()) {
+  await coachingToggle.click();
+  await page.waitForTimeout(400);
+  const panel = (await page.locator('[role="dialog"]').innerText()).replace(/\s+/g, ' ');
+  check(
+    "the member can read the do's and don'ts mid-set",
+    /\bDo\b/.test(panel) && /Don.t/.test(panel),
+    `${panel.slice(panel.search(/\bDo\b/), panel.search(/\bDo\b/) + 70)}…`,
+  );
+  await page.screenshot({ path: '/tmp/session-coaching.png' });
+}
 
 // Walk to the last exercise and finish.
 for (let i = 0; i < picked.length - 1; i += 1) {
