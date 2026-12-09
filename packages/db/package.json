@@ -17,6 +17,7 @@
     "migrate:deploy": "prisma migrate deploy",
     "reset": "prisma migrate reset --force",
     "seed": "tsx prisma/seed.ts",
+    "library:sql": "tsx scripts/generate-library-migration.ts",
     "studio": "prisma studio",
     "typecheck": "tsc --noEmit",
     "platform:admin": "node scripts/platform-admin.mjs"
