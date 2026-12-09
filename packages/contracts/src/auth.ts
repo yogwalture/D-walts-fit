@@ -155,3 +155,78 @@ export const branchInput = z.object({
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Use HH:MM')
     .optional(),
 });
+
+/**
+ * The gym's own details.
+ *
+ * These are the fields the GST invoice already reads and nothing could
+ * write: `OrgSetting.gstin` was selected in three places in the billing
+ * code and set in none, so every tax invoice this product has ever
+ * produced carried a blank GSTIN. The permissions to edit them
+ * (`org.profile.*`) were seeded and granted to owners and managers from
+ * the first migration, with nothing behind them.
+ */
+/**
+ * An optional field that a form submits as "" when it is left blank.
+ *
+ * `schema.optional().or(z.literal(''))` looks equivalent and is not: it
+ * builds a union, and a union reports its own generic failure rather than
+ * the message on the branch that nearly matched. A bad GSTIN came back as
+ * "Invalid input" instead of saying what a GSTIN looks like. Turning ""
+ * into undefined before validation keeps one schema, and one message.
+ */
+const blankable = <T extends z.ZodTypeAny>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
+export const gymProfileInput = z.object({
+  name: z.string().trim().min(2, 'Enter the gym name').max(120),
+  /** The registered name, where it differs from the trading name. */
+  legalName: blankable(z.string().trim().max(160)),
+
+  /**
+   * Checked properly, because a wrong one is printed on every tax invoice
+   * and is the kind of mistake nobody notices until an auditor does.
+   *
+   * Two digits of state code, then PAN (five letters, four digits, a
+   * letter), then an entity digit, then Z, then a checksum character.
+   */
+  gstin: blankable(
+    z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(
+        /^[0-3][0-9][A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/,
+        'That is not a valid GSTIN — it should look like 27ABCDE1234F1Z5',
+      ),
+  ),
+
+  panNumber: blankable(
+    z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'That is not a valid PAN — it should look like ABCDE1234F'),
+  ),
+
+  contactPhone: blankable(phone),
+  contactEmail: blankable(email),
+
+  /** Where the business is registered. Printed on the invoice. */
+  addressLine1: blankable(z.string().trim().max(200)),
+  addressLine2: blankable(z.string().trim().max(200)),
+  city: blankable(z.string().trim().max(80)),
+  state: blankable(z.string().trim().max(80)),
+  postalCode: blankable(z.string().trim().regex(/^\d{6}$/, 'A PIN code is six digits')),
+});
+
+export type GymProfileInput = z.infer<typeof gymProfileInput>;
+
+/** Editing a branch. Every field optional: this patches what was sent. */
+export const branchUpdateInput = branchInput.partial().extend({
+  addressLine2: z.string().trim().max(200).optional(),
+  state: z.string().trim().max(80).optional(),
+  postalCode: z.string().trim().regex(/^\d{6}$/, 'A PIN code is six digits').optional(),
+  email: blankable(z.string().trim().email('Enter a valid email')),
+  isActive: z.boolean().optional(),
+});
