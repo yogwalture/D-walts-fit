@@ -140,13 +140,34 @@ export async function updateGymProfile(
       select: { id: true, name: true },
     });
 
+    const name = input.name.trim();
+
     await tx.organization.update({
       where: { id: before.id },
       data: {
-        name: input.name.trim(),
+        name,
         ...given({ legalName: patch(input.legalName) }),
       },
     });
+
+    /*
+     * Rename the gym everywhere it is shown, not just in the record.
+     *
+     * The sidebar and the greeting read branding.displayName and fall back
+     * to the name, so a gym that renamed itself kept seeing the old name on
+     * every screen and reasonably concluded the rename had not worked. It
+     * had; it just was not the field anybody looks at.
+     *
+     * Only when the display name was mirroring the old one. A gym that
+     * deliberately trades under a different name than it is registered
+     * under has set this on purpose, and it is not ours to overwrite.
+     */
+    if (before.name !== name) {
+      await tx.orgBranding.updateMany({
+        where: { displayName: before.name },
+        data: { displayName: name },
+      });
+    }
 
     const existing = await tx.orgSetting.findFirst({
       select: { id: true, legalAddress: true },

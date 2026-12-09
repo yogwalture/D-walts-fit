@@ -40,11 +40,31 @@ export function TapPending({ children }: { children: React.ReactNode }) {
  * item. Here it dims rather than underlines, because those sit in a stack
  * where a moving bar would be read as a divider.
  */
-export function TapDim({ children }: { children: React.ReactNode }) {
+export function TapDim({
+  children,
+  stack = false,
+}: {
+  children: React.ReactNode;
+  /**
+   * Lay the children out in a column instead of a row.
+   *
+   * The default is a row because this began life wrapping list rows, where
+   * an icon sits beside its text. A stat tile is the other shape — label,
+   * then the number, then the comparison under it — and the row default
+   * silently turned those three into columns inside a 150px card, which
+   * clipped the number and broke the caption into one word per line. It
+   * looked like a rendering fault and it was this.
+   */
+  stack?: boolean;
+}) {
   const { pending } = useLinkStatus();
 
   return (
-    <span className={`flex w-full items-center gap-2 transition-opacity ${pending ? 'opacity-50' : ''}`}>
+    <span
+      className={`flex w-full transition-opacity ${
+        stack ? 'flex-col items-stretch' : 'items-center gap-2'
+      } ${pending ? 'opacity-50' : ''}`}
+    >
       {children}
     </span>
   );

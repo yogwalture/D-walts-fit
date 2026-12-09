@@ -1,17 +1,31 @@
 'use client';
 
+import Link from 'next/link';
+import { TapDim } from '@/components/tap-feedback';
+
 /**
  * The headline figures.
  *
- * No cards. A figure in a box reads as one of several boxes; a figure with
- * air around it and a thin rule under it reads as a figure. The number is
- * the loudest thing on the row, its name is quiet underneath, and the
- * comparison is quieter still — which is the order a person reads them in.
+ * Every one of them is a link now. They were plain text — eight numbers a
+ * gym owner could read and not act on. Somebody who sees "3 expiring" taps
+ * it, because the number is the question and the list is the answer; when
+ * nothing happens they learn the dashboard is a poster rather than a way
+ * in, and stop trying.
+ *
+ * Each goes to the screen that owns that number, carrying the chosen date
+ * range with it where the destination understands one, so the list you
+ * land on covers the period you were looking at.
+ *
+ * Weight is deliberate. `size="lead"` is for the two or three figures a
+ * gym actually runs on; the rest are quieter. Eight figures at identical
+ * weight is the same as no hierarchy at all, which is what this was.
  */
 
 export interface Figure {
   label: string;
   value: string;
+  /** Where tapping it goes. Every one resolves to a real screen. */
+  href: string;
   /** Percentage change against the period before, or null when there is none. */
   change: number | null;
   /** What the change is measured against, e.g. "the previous 30 days". */
@@ -21,38 +35,107 @@ export interface Figure {
   /** Shown instead of a comparison, where a comparison makes no sense. */
   note?: string;
   tone?: 'default' | 'good' | 'warn';
+  size?: 'lead' | 'normal';
 }
 
-export function Figures({ figures, busy }: { figures: Figure[]; busy: boolean }) {
+export function Figures({
+  figures,
+  busy,
+  columns = 4,
+}: {
+  figures: Figure[];
+  busy: boolean;
+  columns?: 2 | 3 | 4;
+}) {
+  const grid =
+    columns === 2
+      ? 'sm:grid-cols-2'
+      : columns === 3
+        ? 'sm:grid-cols-3'
+        : 'grid-cols-2 lg:grid-cols-4';
+
   return (
     <dl
-      className={`grid grid-cols-2 gap-x-8 gap-y-7 transition-opacity duration-200 lg:grid-cols-4 ${
+      className={`grid gap-3 transition-opacity duration-200 ${grid} ${
         busy ? 'opacity-40' : 'opacity-100'
       }`}
       aria-busy={busy}
     >
       {figures.map((figure) => (
-        <div key={figure.label} className="border-b border-line pb-4">
+        <FigureTile key={figure.label} figure={figure} />
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * How big the number can be without running off the card.
+ *
+ * A fixed size works until the figure is money: "₹1,52,000" is eleven
+ * characters, and at 2.5rem in a half-width card on a 390px phone it was
+ * rendering as "₹1,52,00(" with the last digit cut off. A dashboard that
+ * truncates a money figure is worse than one that shows it smaller --
+ * nobody can tell a clipped ₹1,52,000 from ₹1,52,0001. So length picks
+ * the size, and the longest figures step down rather than overflow.
+ */
+function valueSize(value: string, lead: boolean): string {
+  const n = value.length;
+  if (lead) {
+    if (n > 10) return 'text-[1.5rem] sm:text-[2rem]';
+    if (n > 7) return 'text-[1.875rem] sm:text-[2.5rem]';
+    return 'text-[2.5rem] sm:text-[3rem]';
+  }
+  if (n > 10) return 'text-[1.25rem] sm:text-[1.5rem]';
+  if (n > 7) return 'text-[1.5rem] sm:text-[1.75rem]';
+  return 'text-[1.75rem] sm:text-[2rem]';
+}
+
+function FigureTile({ figure }: { figure: Figure }) {
+  const lead = figure.size === 'lead';
+
+  // An em dash means there is no figure yet. Set in the same heavy type as
+  // a real number it reads as a black bar, which is worse than saying
+  // nothing — so it stays light and grey.
+  const blank = figure.value === '—';
+
+  return (
+    <div className="group relative rounded-card border border-line bg-surface transition-colors hover:border-ink-subtle">
+      <Link
+        href={figure.href}
+        className="flex min-h-[7rem] flex-col p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <TapDim stack>
+          <dt className="flex items-center justify-between gap-2 text-sm font-medium text-ink-muted">
+            {figure.label}
+            <svg
+              aria-hidden
+              viewBox="0 0 20 20"
+              className="h-4 w-4 shrink-0 fill-ink-subtle opacity-0 transition-opacity group-hover:opacity-100"
+            >
+              <path d="M7.5 4.5 13 10l-5.5 5.5-1.4-1.4L10.2 10 6.1 5.9Z" />
+            </svg>
+          </dt>
+
           <dd
-            className={
-              // An em dash means there is no figure yet. Set in the same
-              // forty-point bold as a real number it reads as a heavy black
-              // bar, which is somehow worse than saying nothing.
-              figure.value === '\u2014'
-                ? 'text-[2rem] font-light leading-none text-ink-subtle sm:text-[2.5rem]'
-                : `text-[2rem] font-semibold leading-none tracking-tight tabular-nums sm:text-[2.5rem] ${
+            className={`mt-3 leading-none tracking-tight tabular-nums ${valueSize(
+              figure.value,
+              lead,
+            )} ${
+              blank
+                ? 'font-light text-ink-subtle'
+                : `font-semibold ${
                     figure.tone === 'good'
                       ? 'text-emerald-700 dark:text-emerald-300'
                       : figure.tone === 'warn'
                         ? 'text-amber-700 dark:text-amber-300'
                         : 'text-ink'
                   }`
-            }
+            }`}
           >
             {figure.value}
           </dd>
-          <dt className="mt-2 text-base font-medium text-ink-muted">{figure.label}</dt>
-          <p className="mt-1 text-sm">
+
+          <p className="mt-2 text-xs leading-snug">
             {figure.note ? (
               <span className="text-ink-subtle">{figure.note}</span>
             ) : (
@@ -63,9 +146,9 @@ export function Figures({ figures, busy }: { figures: Figure[]; busy: boolean })
               />
             )}
           </p>
-        </div>
-      ))}
-    </dl>
+        </TapDim>
+      </Link>
+    </div>
   );
 }
 
@@ -79,7 +162,9 @@ function Change({
   higherIsBetter: boolean;
 }) {
   if (percent === null) {
-    return <span className="text-ink-subtle">Nothing in {against} to compare</span>;
+    // The labels read "the month before", "the week before". Dropped
+    // straight after "No" that produced "No the month before to compare".
+    return <span className="text-ink-subtle">Nothing from {against} to compare</span>;
   }
   if (percent === 0) {
     return <span className="text-ink-subtle">Level with {against}</span>;
@@ -87,6 +172,13 @@ function Change({
 
   const up = percent > 0;
   const good = up === higherIsBetter;
+
+  // Past a point the exact figure stops being information. A gym that took
+  // ₹1,500 last month and ₹1,52,000 this month is up 10,033%, which is true
+  // and unreadable; "up 100x" is the thing a person actually takes away.
+  const size = Math.abs(percent);
+  const shown =
+    size >= 1000 ? `${Math.round(size / 100)}x` : `${size}%`;
 
   return (
     <span
@@ -96,7 +188,7 @@ function Change({
           : 'font-medium text-rose-700 dark:text-rose-400'
       }
     >
-      <span aria-hidden>{up ? '↑' : '↓'}</span> {Math.abs(percent)}%{' '}
+      <span aria-hidden>{up ? '↑' : '↓'}</span> {shown}{' '}
       <span className="font-normal text-ink-subtle">vs {against}</span>
     </span>
   );

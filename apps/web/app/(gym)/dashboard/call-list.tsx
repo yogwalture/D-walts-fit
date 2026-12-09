@@ -164,13 +164,18 @@ function CallRow({
     <li className="py-4 sm:py-3.5">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
+          {/*
+            The name and the line under it are one target. The name alone
+            measured 17px tall at 390px — the row has the height, the link
+            just was not claiming it, so a thumb aimed at a name landed on
+            nothing.
+          */}
           <Link
             href={`/members/${row.id}`}
-            className="text-base font-medium text-ink hover:text-accent hover:underline"
+            className="-my-1 block py-1.5 text-base font-medium text-ink hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
-            {row.name}
-          </Link>
-          <p className="text-sm text-ink-muted">
+            <span className="hover:underline">{row.name}</span>
+            <span className="mt-0.5 block text-sm font-normal text-ink-muted">
             <span className="tabular-nums">{row.phone}</span>
             <span aria-hidden className="mx-1.5 text-ink-subtle">
               ·
@@ -178,7 +183,8 @@ function CallRow({
             <span className={money ? 'font-medium text-ink' : ''}>
               {money ? rupees(row.amount) : row.detail}
             </span>
-          </p>
+            </span>
+          </Link>
         </div>
 
         <div className="flex w-full shrink-0 items-center gap-2 sm:w-auto sm:gap-1.5">
