@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { branchInput } from '@gym/contracts';
-import { createBranch, listBranches } from '@gym/core';
+import { z } from 'zod';
+import { branchInput, branchUpdateInput } from '@gym/contracts';
+import { createBranch, listBranches, updateBranch } from '@gym/core';
 import { route } from '@/lib/handler';
 import { tenantOf } from '@/lib/tenant';
 
@@ -31,5 +32,25 @@ export const POST = route(
       { ipAddress },
     );
     return NextResponse.json({ data: branch }, { status: 201 });
+  },
+);
+
+/**
+ * Editing one.
+ *
+ * `updateBranch` has existed in the service, with its guards against
+ * closing the primary branch or one that still has members training at
+ * it, since branches were built. Nothing ever called it, so an address
+ * typed wrong at registration could not be corrected — by anybody.
+ */
+export const PATCH = route(
+  {
+    permission: 'org.branch.update',
+    schema: branchUpdateInput.extend({ id: z.string().uuid() }),
+  },
+  async ({ input, actor, ipAddress }) => {
+    const { id, ...changes } = input;
+    await updateBranch(tenantOf(actor), actor.permissions, id, changes, { ipAddress });
+    return NextResponse.json({ data: { id } });
   },
 );

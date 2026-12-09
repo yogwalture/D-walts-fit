@@ -20,6 +20,8 @@ import {
   listBranches,
   createBranch,
   updateBranch,
+  getGymProfile,
+  updateGymProfile,
   transferSubscription,
   listSubscriptions,
   AppError,
@@ -254,5 +256,131 @@ describe('moving a membership between branches', () => {
         reason: 'Mischief',
       }),
     ).rejects.toThrow(/does not exist/i);
+  });
+});
+
+// =========================================================================
+
+/**
+ * The gym's own details.
+ *
+ * `OrgSetting.gstin` was read by the invoice builder in three places and
+ * written nowhere, and `org.profile.read` / `org.profile.update` were
+ * seeded and granted to owners from the first migration with no service
+ * behind them. So a gym could not enter its GSTIN, and every tax invoice
+ * it issued carried a blank one.
+ */
+describe('the gym profile', () => {
+  it('starts out unable to produce a complete tax invoice, and says so', async () => {
+    const profile = await getGymProfile(ctx, owner);
+
+    expect(profile.gstin).toBeNull();
+    expect(profile.invoiceReady, 'claimed invoice-ready with no GSTIN').toBe(false);
+  });
+
+  it('saves the details and reports itself ready', async () => {
+    const saved = await updateGymProfile(ctx, owner, {
+      name: 'Spartans Fitness',
+      legalName: 'Spartans Fitness Private Limited',
+      gstin: '27ABCDE1234F1Z5',
+      panNumber: 'ABCDE1234F',
+      contactPhone: '9970668457',
+      contactEmail: 'Hello@Spartans.Example.COM',
+      addressLine1: 'Shukratej, Samruddhi Nagar',
+      addressLine2: 'Cidco N-4',
+      city: 'Chhatrapati Sambhajinagar',
+      state: 'Maharashtra',
+      postalCode: '431003',
+    });
+
+    expect(saved.name).toBe('Spartans Fitness');
+    expect(saved.gstin).toBe('27ABCDE1234F1Z5');
+    // Lower-cased on the way in, because an email that differs only by
+    // case is the same mailbox and comparing them later should not fail.
+    expect(saved.contactEmail).toBe('hello@spartans.example.com');
+    expect(saved.state).toBe('Maharashtra');
+    expect(saved.invoiceReady).toBe(true);
+
+    // And it survives a reload rather than only existing in the response.
+    const reloaded = await getGymProfile(ctx, owner);
+    expect(reloaded).toEqual(saved);
+  });
+
+  it('reaches the invoice, which is the whole point', async () => {
+    const settings = await db.orgSetting.findFirst({
+      where: { organizationId: ctx.organizationId },
+      select: { gstin: true, legalAddress: true },
+    });
+
+    expect(settings?.gstin).toBe('27ABCDE1234F1Z5');
+    expect(settings?.legalAddress).toMatchObject({ state: 'Maharashtra' });
+  });
+
+  it('leaves alone what a request does not mention', async () => {
+    // The first version of this service treated absent and empty as the
+    // same thing, so saving a new name wiped the GSTIN, the PAN and the
+    // whole address with it. On a live gym that is a destroyed tax record
+    // and nothing on screen to say so.
+    await updateGymProfile(ctx, owner, { name: 'Spartans Fitness' });
+
+    const after = await getGymProfile(ctx, owner);
+    expect(after.gstin, 'a rename wiped the GSTIN').toBe('27ABCDE1234F1Z5');
+    expect(after.panNumber).toBe('ABCDE1234F');
+    expect(after.city).toBe('Chhatrapati Sambhajinagar');
+    expect(after.addressLine1).toBe('Shukratej, Samruddhi Nagar');
+  });
+
+  it('changes one field without disturbing its neighbours', async () => {
+    await updateGymProfile(ctx, owner, { name: 'Spartans Fitness', city: 'Pune' });
+
+    const after = await getGymProfile(ctx, owner);
+    expect(after.city).toBe('Pune');
+    expect(after.addressLine1, 'changing the city blanked the street').toBe(
+      'Shukratej, Samruddhi Nagar',
+    );
+    expect(after.state).toBe('Maharashtra');
+
+    await updateGymProfile(ctx, owner, {
+      name: 'Spartans Fitness',
+      city: 'Chhatrapati Sambhajinagar',
+    });
+  });
+
+  it('clears a detail when the field is emptied, rather than keeping the old one', async () => {
+    await updateGymProfile(ctx, owner, { name: 'Spartans Fitness', legalName: '' });
+    expect((await getGymProfile(ctx, owner)).legalName).toBeNull();
+  });
+
+  it('renames the gym, and records who did it', async () => {
+    await updateGymProfile(ctx, owner, { name: 'Spartans Fitness Centre' });
+
+    const entry = await db.auditLog.findFirst({
+      where: { organizationId: ctx.organizationId, action: 'org.profile.updated' },
+      orderBy: { createdAt: 'desc' },
+      select: { summary: true, actorUserId: true },
+    });
+
+    expect(entry?.summary).toMatch(/renamed from .* to Spartans Fitness Centre/);
+    expect(entry?.actorUserId).toBe(ctx.userId);
+
+    await updateGymProfile(ctx, owner, { name: 'Spartans Fitness' });
+  });
+
+  it('cannot be read or written without the permission', async () => {
+    const nobody = { ...owner, grants: {} } as typeof owner;
+
+    await expect(getGymProfile(ctx, nobody)).rejects.toThrow(AppError);
+    await expect(updateGymProfile(ctx, nobody, { name: 'Hijacked' })).rejects.toThrow(AppError);
+  });
+
+  it("is not another gym's to edit", async () => {
+    const other = await gymOn('STARTER');
+
+    await updateGymProfile(other.ctx, other.owner, { name: 'Other Gym', gstin: '29AABCU9603R1ZM' });
+
+    // Each gym sees only its own, and neither write reached the other.
+    expect((await getGymProfile(ctx, owner)).name).toBe('Spartans Fitness');
+    expect((await getGymProfile(ctx, owner)).gstin).toBe('27ABCDE1234F1Z5');
+    expect((await getGymProfile(other.ctx, other.owner)).name).toBe('Other Gym');
   });
 });

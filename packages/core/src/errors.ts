@@ -133,6 +133,16 @@ export const featureNotInPlan = (feature: string) =>
 
 /** Plain-language names for the plan features, for messages people read. */
 export const FEATURE_LABEL: Record<string, string> = {
+  // Every feature a plan can carry has a label, because the pricing page
+  // lists them all and a raw key like `member_app` on a page a gym owner
+  // is deciding from reads as an unfinished product. Each one has to work
+  // inside "Your current plan does not include ___" as well.
+  members: 'member management',
+  memberships: 'membership plans',
+  attendance: 'attendance and check-in',
+  billing: 'invoicing and payments',
+  member_app: 'the member app',
+  priority_support: 'priority support',
   crm: 'enquiry and lead management',
   classes: 'classes and scheduling',
   workouts: 'workout plans',
