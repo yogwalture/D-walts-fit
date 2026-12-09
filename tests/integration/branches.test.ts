@@ -351,6 +351,50 @@ describe('the gym profile', () => {
     expect((await getGymProfile(ctx, owner)).legalName).toBeNull();
   });
 
+  it('renames the gym everywhere it is shown, not just in the record', async () => {
+    // The sidebar and the greeting read branding.displayName and fall back
+    // to the name. A gym that renamed itself kept seeing the old name on
+    // every screen and concluded the rename had not worked.
+    await db.orgBranding.updateMany({
+      where: { organizationId: ctx.organizationId },
+      data: { displayName: 'Spartans Fitness' },
+    });
+
+    await updateGymProfile(ctx, owner, { name: 'Iron House' });
+
+    const branding = await db.orgBranding.findFirst({
+      where: { organizationId: ctx.organizationId },
+      select: { displayName: true },
+    });
+    expect(branding?.displayName, 'the screen would still show the old name').toBe('Iron House');
+
+    await updateGymProfile(ctx, owner, { name: 'Spartans Fitness' });
+  });
+
+  it('leaves a deliberately different trading name alone', async () => {
+    // A gym trading under a name other than the one it is registered under
+    // set that on purpose. Renaming the registered entity must not quietly
+    // rebrand the front of house.
+    await db.orgBranding.updateMany({
+      where: { organizationId: ctx.organizationId },
+      data: { displayName: 'The Iron Yard' },
+    });
+
+    await updateGymProfile(ctx, owner, { name: 'Spartans Fitness Centre' });
+
+    const branding = await db.orgBranding.findFirst({
+      where: { organizationId: ctx.organizationId },
+      select: { displayName: true },
+    });
+    expect(branding?.displayName).toBe('The Iron Yard');
+
+    await db.orgBranding.updateMany({
+      where: { organizationId: ctx.organizationId },
+      data: { displayName: 'Spartans Fitness' },
+    });
+    await updateGymProfile(ctx, owner, { name: 'Spartans Fitness' });
+  });
+
   it('renames the gym, and records who did it', async () => {
     await updateGymProfile(ctx, owner, { name: 'Spartans Fitness Centre' });
 
