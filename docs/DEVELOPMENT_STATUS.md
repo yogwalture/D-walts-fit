@@ -104,6 +104,8 @@ only when real credentials have been used and a real call has succeeded.
 | Shared-library isolation | Every gym reads it, none can edit or delete it, and the platform can maintain it — three RLS policies and six tests, after the delete hole and then the no-write-path problem were found and closed |
 | The library reaches production | As a generated migration rather than a seed the deploy pipeline never runs. A database built from migrations alone holds all 144 exercises with their coaching |
 | Platform context is verified, not asserted | The database checks the acting user is active platform staff. Setting the flag alone reads nothing — it used to read every tenant's billing |
+| A gym can enter its own GSTIN | Gym details under Settings — name, registered name, address, contact, GSTIN and PAN, validated and feeding the invoice. Until this existed the invoice read a field nothing could write |
+| Public pages a buyer actually reaches | Pricing built from the plan table, plus terms, privacy and contact. All four were 404 from the front page's own buttons |
 | **Phase 2 browser suite — 64 checks** | **Playwright: registration, plan, sale, check-in, payment, dashboard, edit, invoices, PDF, freeze — zero console errors** |
 | GST tax invoice as a PDF | Rendered with pdfkit, no headless browser — Hostinger has no Chrome. Carries GSTIN, place of supply, HSN/SAC, taxable value, the CGST/SGST split and the amount in words |
 | The rupee sign actually prints | DejaVu Sans subsetted to 30 KB and inlined; pdfkit's built-in Helvetica has no ₹ and would render every amount as a hollow box |
@@ -421,6 +423,53 @@ Recorded because each one says something about where the bugs actually are.
 ---
 
 ## Changelog
+
+**9 December 2026 — A gym could not enter its own GSTIN**
+
+The front page had linked to `/pricing`, `/privacy-policy`, `/terms` and
+`/contact` since it was written, and all four returned 404 — including the
+button reading "See pricing". The navigation test that exists to catch
+exactly this only read the signed-in sidebar, and only matched one of the
+two ways a link is written in this codebase. It reads the public pages now,
+and caught all four on the first run.
+
+All four exist. Pricing is built from the plan table rather than typed in,
+so the figures on it are the ones the signup form charges, and a test fails
+if a rupee figure is ever hardcoded there. The terms and privacy policy are
+written from the schema rather than a template: the controller/processor
+split is stated as it actually is — a gym decides what to record about its
+members, WaltCorp holds it for them — and the policy discloses plainly that
+the database sits in Singapore. Company details live in one file, and a
+test refuses to let the pages ship while any of them is a placeholder.
+
+Then the larger one. `OrgSetting.gstin` was read by the invoice builder in
+three places and written in none. `org.profile.read` and
+`org.profile.update` were seeded and granted to owners from the first
+migration with nothing behind them. The result: **no gym could enter its
+own GSTIN, so every tax invoice this product has issued carried a blank
+one** — and a gym registered under the wrong name stayed that way, because
+nothing could rename it either. `updateBranch` had been fully written,
+guards and all, and never given a route, so a mistyped address was
+permanent.
+
+There is now a **Gym details** screen writing all three tables in one
+transaction, with the GSTIN and PAN properly validated, because a wrong one
+prints on every invoice until an auditor finds it. The first version of the
+service treated "field absent" and "field cleared" as the same thing, so
+saving a new gym name would have wiped the GSTIN, the PAN and the whole
+address with it; the isolation test caught it, and two tests now hold the
+distinction in place.
+
+Smaller things found on the way: the API answers a bad GSTIN with "Please
+correct the highlighted fields" and a list naming each one, and the form
+was showing only the sentence — eleven inputs and nothing highlighted. A
+`z.literal('')` union was swallowing the real validation message and
+reporting "Invalid input" instead. The footer links were 20px tall in a
+product that fails its own browser check below 44px, and the four footers
+were four copies of the same markup. And the platform console — which
+already lists every gym, suspends them, extends trials and enters a tenant
+for support — had no link anywhere in the product, so the person it was
+built for had to know to type `/admin`.
 
 **9 December 2026 — The library ships as a migration, and a platform-context hole closes**
 
