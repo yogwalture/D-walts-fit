@@ -179,3 +179,86 @@ describe('the exercise library', () => {
     });
   });
 });
+
+// =========================================================================
+
+/**
+ * The library ships twice over, and the two must agree.
+ *
+ * exercises.ts reaches a developer's database through the seed. Production
+ * never runs the seed, which is how the live site sat on twelve exercises
+ * while this file held a hundred and forty-four. So the content also ships
+ * as a migration, generated from this same file.
+ *
+ * Generated, not retyped — but a generator only helps if somebody reruns
+ * it. This fails when the library changes and the migration does not.
+ */
+describe('the generated library migration', () => {
+  const migrationDir = 'packages/db/prisma/migrations';
+
+  const latestLibraryMigration = async () => {
+    const { readdir, readFile } = await import('node:fs/promises');
+    const dirs = (await readdir(migrationDir))
+      .filter((name) => name.endsWith('_shared_exercise_library_content'))
+      .sort();
+    expect(dirs.length, 'no library content migration is committed').toBeGreaterThan(0);
+    return readFile(`${migrationDir}/${dirs.at(-1)}/migration.sql`, 'utf8');
+  };
+
+  it('matches what the generator produces from the current library', async () => {
+    const { execFileSync } = await import('node:child_process');
+
+    const regenerated = execFileSync(
+      'pnpm',
+      ['exec', 'tsx', 'scripts/generate-library-migration.ts'],
+      { cwd: 'packages/db', encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
+    );
+
+    expect(
+      await latestLibraryMigration(),
+      'the library changed but the migration was not regenerated — run `pnpm db:library:sql`',
+    ).toBe(regenerated);
+  }, 60_000);
+
+  it('carries every exercise, with its coaching, into SQL', async () => {
+    const sql = await latestLibraryMigration();
+
+    // Spot-checked rather than re-parsed: a full SQL parse here would just
+    // be the generator again, and would agree with itself by construction.
+    for (const name of ['Deadlift', 'Barbell Back Squat', 'Lat Pulldown', 'Leg Swings']) {
+      expect(sql, `${name} is missing from the migration`).toContain(`'${name}'`);
+    }
+
+    expect(sql).toContain('Do not let the knees cave inwards');
+
+    // An apostrophe in the data is the obvious way to break generated SQL,
+    // and the library contains exactly one name carrying it.
+    expect(sql, "Farmer's Walk is not escaped").toContain("'Farmer''s Walk'");
+    expect(sql, 'an apostrophe was left unescaped').not.toMatch(/'Farmer's/);
+  });
+
+  it('writes only rows that belong to no gym', async () => {
+    const sql = await latestLibraryMigration();
+
+    // Every statement that touches the table must be fenced to the shared
+    // library. One that is not would rewrite a gym's own exercises.
+    const statements = sql.split(';').filter((s) => /\b(UPDATE|INSERT INTO)\s+exercises/i.test(s));
+    expect(statements.length).toBeGreaterThan(0);
+
+    for (const statement of statements) {
+      expect(
+        statement,
+        `a statement touches exercises without fencing to the shared library:\n${statement.slice(0, 160)}`,
+      ).toMatch(/"organizationId"\s+IS\s+NULL/i);
+    }
+  });
+
+  it('retires what the library drops instead of deleting it', async () => {
+    const sql = await latestLibraryMigration();
+
+    // A gym may have a retired exercise in a plan somebody is mid-way
+    // through. Deleting it would cascade their logged history away.
+    expect(sql).not.toMatch(/DELETE\s+FROM\s+exercises/i);
+    expect(sql).toMatch(/SET\s+"isActive"\s*=\s*false/i);
+  });
+});
