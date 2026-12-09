@@ -22,6 +22,11 @@ const LAYOUT = readFileSync(join(APP, '(gym)/layout.tsx'), 'utf8');
 const MOBILE = readFileSync(join(APP, '(gym)/mobile-nav.tsx'), 'utf8');
 const MEMBER_LAYOUT = readFileSync(join(APP, '(member)/layout.tsx'), 'utf8');
 const MEMBER_NAV = readFileSync(join(APP, '(member)/nav.tsx'), 'utf8');
+const MARKETING =
+  readFileSync(join(APP, '(marketing)/page.tsx'), 'utf8') +
+  // The footer lives in the shell every public page shares. Reading only
+  // the front page would stop covering those links the moment they moved.
+  readFileSync(join(APP, '(marketing)/shell.tsx'), 'utf8');
 const PERMISSIONS = readFileSync(
   join(process.cwd(), 'packages/db/prisma/seed-data/permissions.ts'),
   'utf8',
@@ -30,6 +35,18 @@ const PERMISSIONS = readFileSync(
 /** Every `href: '/...'` in the layout, sidebar and bottom bar alike. */
 const hrefs = (source: string): string[] =>
   [...source.matchAll(/href:\s*'(\/[^']*)'/g)].map((match) => match[1]!);
+
+/**
+ * Every `href="/..."` written as a JSX attribute.
+ *
+ * The helper above only finds `href: '/...'`, the object-property form the
+ * sidebar is built from. The front page writes its links as attributes on
+ * Link elements, so none of them were ever checked — which is how it came
+ * to advertise four pages that returned 404 to every visitor who clicked
+ * them, including the one headed "See pricing".
+ */
+const jsxHrefs = (source: string): string[] =>
+  [...source.matchAll(/href="(\/[^"]*)"/g)].map((match) => match[1]!);
 
 /** Every `permission: '...'` in the layout. */
 const permissions = (source: string): string[] =>
@@ -52,6 +69,13 @@ describe('the navigation', () => {
   it('links only to pages that exist', () => {
     const missing = hrefs(LAYOUT).filter((href) => !routeExists(href));
     expect(missing, `these go nowhere: ${missing.join(', ')}`).toEqual([]);
+  });
+
+  it('offers a public page for everything the front page links to', () => {
+    // Includes the footer. A privacy or terms link that 404s is the kind
+    // of thing a buyer notices and a payment provider asks about.
+    const missing = jsxHrefs(MARKETING).filter((href) => !routeExists(href));
+    expect(missing, `the front page links to nothing: ${missing.join(', ')}`).toEqual([]);
   });
 
   it('names only permissions that exist', () => {
