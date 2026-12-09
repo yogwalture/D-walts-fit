@@ -25,6 +25,18 @@ const url =
 const prisma = new PrismaClient({ datasources: { db: { url } } });
 
 /**
+ * Mirrors financialYear() in packages/core/src/shared/dates.ts. Duplicated
+ * rather than imported because core depends on this package, not the other
+ * way round. The demo codes below must agree with what the app will allocate
+ * next, so they are derived from the seeded dates, never hardcoded.
+ */
+function financialYear(date: Date): string {
+  const year = date.getUTCFullYear();
+  const startYear = date.getUTCMonth() + 1 >= 4 ? year : year - 1;
+  return `${startYear}-${String((startYear + 1) % 100).padStart(2, '0')}`;
+}
+
+/**
  * The demo gyms below are fabricated: invented members, invoices and
  * payments. They belong in a developer's database and in CI, where the
  * isolation suite needs two tenants holding deliberately identical data.
@@ -448,6 +460,7 @@ async function seedDemoGym(spec: DemoGymSpec) {
   });
 
   const startDate = new Date('2026-11-01');
+  const fy = financialYear(startDate);
   const endDate = new Date('2026-11-30');
 
   const subscription = await prisma.subscription.create({
@@ -481,14 +494,28 @@ async function seedDemoGym(spec: DemoGymSpec) {
     data: { activeSubscriptionId: subscription.id, membershipExpiresAt: endDate },
   });
 
-  await prisma.invoiceSequence.create({
-    data: {
-      organizationId: org.id,
-      series: 'INV',
-      financialYear: '2026-27',
-      prefix: 'INV',
-      nextNumber: 2,
-    },
+  // Both counters start at 2 because the demo invoice and the demo receipt
+  // below consume 00001 of their series. Seeding a consumed code without
+  // advancing its counter makes the gym's FIRST real payment re-allocate
+  // 00001 and collide on payments_organizationId_receiptCode_key (P2002) —
+  // which is exactly what happened before this block covered RCP.
+  await prisma.invoiceSequence.createMany({
+    data: [
+      {
+        organizationId: org.id,
+        series: 'INV',
+        financialYear: fy,
+        prefix: 'INV',
+        nextNumber: 2,
+      },
+      {
+        organizationId: org.id,
+        series: 'RCP',
+        financialYear: fy,
+        prefix: 'RCP',
+        nextNumber: 2,
+      },
+    ],
   });
 
   const invoice = await prisma.invoice.create({
@@ -497,9 +524,9 @@ async function seedDemoGym(spec: DemoGymSpec) {
       branchId: branch.id,
       memberId: member.id,
       series: 'INV',
-      financialYear: '2026-27',
+      financialYear: fy,
       invoiceNumber: 1,
-      invoiceCode: 'INV/2026-27/00001',
+      invoiceCode: `INV/${fy}/00001`,
       status: 'PAID',
       issueDate: startDate,
       subtotal: 1271.19,
@@ -532,7 +559,7 @@ async function seedDemoGym(spec: DemoGymSpec) {
       memberId: member.id,
       invoiceId: invoice.id,
       subscriptionId: subscription.id,
-      receiptCode: 'RCP/2026-27/00001',
+      receiptCode: `RCP/${fy}/00001`,
       amount: 1500,
       method: 'UPI',
       status: 'CAPTURED',
