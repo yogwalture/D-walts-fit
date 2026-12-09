@@ -121,10 +121,38 @@ w(`CREATE OR REPLACE FUNCTION current_actor_id() RETURNS uuid
   SET search_path = pg_catalog
   AS $$ SELECT nullif(current_setting('app.current_user_id', true), '')::uuid $$;`);
 w();
+/**
+ * Platform context, verified rather than asserted.
+ *
+ * This used to be the flag on its own: `app.is_platform = 'on'`. Any role
+ * that can run SQL may set that string, so the application's own role could
+ * turn it on and read every tenant's subscription and billing rows without
+ * being platform staff at all — measured at 102 gyms on a development
+ * database. withPlatform() does check isPlatformAdmin before setting it,
+ * but that is the application layer, and this layer exists to hold when the
+ * application layer does not.
+ *
+ * So the flag now states an intention and the database checks it. Both must
+ * agree: the caller asked for platform context, AND the acting user really
+ * is active platform staff. Forging the boolean alone now buys nothing.
+ *
+ * The users lookup is why this is SECURITY DEFINER and owned by the role
+ * that creates it: the policies calling it must not depend on the caller's
+ * own access to users.
+ */
 w(`CREATE OR REPLACE FUNCTION is_platform_context() RETURNS boolean
-  LANGUAGE sql STABLE
-  SET search_path = pg_catalog
-  AS $$ SELECT coalesce(current_setting('app.is_platform', true), 'off') = 'on' $$;`);
+  LANGUAGE sql STABLE SECURITY DEFINER
+  SET search_path = pg_catalog, public
+  AS $$
+    SELECT coalesce(current_setting('app.is_platform', true), 'off') = 'on'
+       AND EXISTS (
+             SELECT 1 FROM public.users u
+             WHERE u.id = nullif(current_setting('app.current_user_id', true), '')::uuid
+               AND u."isPlatformAdmin"
+               AND u.status = 'ACTIVE'
+               AND u."deletedAt" IS NULL
+           )
+  $$;`);
 w();
 
 w('-- ----------------------------------------------------------------- grants --');
@@ -226,6 +254,36 @@ for (const table of allTables) {
     w(`CREATE POLICY shared_library_read ON "${table}"`);
     w('  FOR SELECT');
     w('  USING ("organizationId" IS NULL);');
+
+    /**
+     * Somebody has to be able to maintain the shared library.
+     *
+     * The rows belong to no gym, the table has FORCE RLS, and the role that
+     * runs migrations holds no BYPASSRLS — so with the two policies above
+     * and nothing else, the platform cannot write its own reference data.
+     * The library arrived through the seed instead, which runs as the job
+     * role, and the seed does not run on production. That is why production
+     * sat on twelve exercises while the repository held a hundred and
+     * forty-four.
+     *
+     * This policy is scoped two ways at once: only rows that belong to no
+     * gym, and only for whoever owns the table — which is the role that
+     * created it, i.e. the migration role. The application role is not a
+     * member of it, so this grants a tenant nothing; the isolation suite
+     * asserts exactly that. Written against pg_class rather than a literal
+     * role name so it holds whatever the owner is called in a given
+     * environment.
+     */
+    w(`DROP POLICY IF EXISTS shared_library_maintenance ON "${table}";`);
+    w(`CREATE POLICY shared_library_maintenance ON "${table}"`);
+    w('  USING (');
+    w('    "organizationId" IS NULL');
+    w(`    AND pg_has_role(current_user, (SELECT relowner FROM pg_class WHERE oid = '"${table}"'::regclass), 'MEMBER')`);
+    w('  )');
+    w('  WITH CHECK (');
+    w('    "organizationId" IS NULL');
+    w(`    AND pg_has_role(current_user, (SELECT relowner FROM pg_class WHERE oid = '"${table}"'::regclass), 'MEMBER')`);
+    w('  );');
   }
 
   w();

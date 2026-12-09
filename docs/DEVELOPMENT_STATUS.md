@@ -101,7 +101,9 @@ only when real credentials have been used and a real call has succeeded.
 | Do's and don'ts | **685 coaching lines across all 144 exercises** — what to get right and the mistakes that actually hurt people, shown on the library card and inside the guided session |
 | A gym's own exercise video | Paste a link on any exercise, shared library included; plays inline on the card and mid-session, falls back to a link when the file is not directly playable. Its own per-gym table, so one gym's footage is invisible to every other |
 | Guided workout session | One exercise at a time with last time's numbers, a box per set and a self-starting rest timer; the whole day logged in one request |
-| Shared-library isolation | Every gym reads it, none can edit or delete it — enforced by two RLS policies and three tests, after the delete hole was found and closed |
+| Shared-library isolation | Every gym reads it, none can edit or delete it, and the platform can maintain it — three RLS policies and six tests, after the delete hole and then the no-write-path problem were found and closed |
+| The library reaches production | As a generated migration rather than a seed the deploy pipeline never runs. A database built from migrations alone holds all 144 exercises with their coaching |
+| Platform context is verified, not asserted | The database checks the acting user is active platform staff. Setting the flag alone reads nothing — it used to read every tenant's billing |
 | **Phase 2 browser suite — 64 checks** | **Playwright: registration, plan, sale, check-in, payment, dashboard, edit, invoices, PDF, freeze — zero console errors** |
 | GST tax invoice as a PDF | Rendered with pdfkit, no headless browser — Hostinger has no Chrome. Carries GSTIN, place of supply, HSN/SAC, taxable value, the CGST/SGST split and the amount in words |
 | The rupee sign actually prints | DejaVu Sans subsetted to 30 KB and inlined; pdfkit's built-in Helvetica has no ₹ and would render every amount as a hollow box |
@@ -419,6 +421,44 @@ Recorded because each one says something about where the bugs actually are.
 ---
 
 ## Changelog
+
+**9 December 2026 — The library ships as a migration, and a platform-context hole closes**
+
+Two findings, both in the same layer.
+
+**The exercise library could not reach production at all.** It lives in the
+seed, and the seed does not run in the deploy pipeline — which is why the
+live site showed twelve exercises while the repository held a hundred and
+forty-four. The obvious fix was a six-line CI step; the real question was
+why the platform cannot write its own reference data. It cannot because
+`exercises` carries FORCE ROW LEVEL SECURITY and the migration role holds
+no BYPASSRLS, so the two shared-library policies leave nobody able to
+maintain shared rows. There is now a third policy, scoped twice over: only
+rows belonging to no gym, and only for whoever owns the table. It is
+written against `pg_class` rather than a role name, so it holds whatever
+the owner is called in a given environment, and the isolation suite
+asserts the application role is neither owner nor member of one.
+
+With that in place the library ships as a generated migration. `pnpm
+db:library:sql` reads `seed-data/exercises.ts` and emits idempotent SQL;
+a test fails if the two ever disagree. **A database built from migrations
+alone, with no seed and zero members, now holds all 144 exercises with
+their coaching** — which is exactly what production does.
+
+**And platform context was a claim nobody checked.** `is_platform_context()`
+read the string `app.is_platform` and believed it. Any role that can run
+SQL may set that string, so the application's own database role could turn
+it on and read every tenant's subscription rows — measured at **102 gyms**
+on a development database, with no tenant context and no platform-admin
+check anywhere in the path. `withPlatform()` does verify `isPlatformAdmin`
+before setting the flag, so the website was never a way in; the point is
+that this layer exists for the day the application layer is not the only
+thing standing there, which is what the suite has always claimed of it.
+
+The function now requires both: the caller asked for platform context, and
+the acting user really is active platform staff. Forging the boolean alone
+returns false and reads nothing. Real platform staff are unaffected, and
+two tests hold each half of that in place.
 
 **8 December 2026 — Do's, don'ts, and a gym's own footage**
 

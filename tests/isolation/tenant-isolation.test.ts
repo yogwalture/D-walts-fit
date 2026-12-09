@@ -461,6 +461,121 @@ describe('RLS only: raw SQL with the extension bypassed', () => {
   // application is one statement away from reading every gym in the database.
   //
   // So the question is not what the role is, but what it can become.
+  /**
+   * Platform context used to be a flag and nothing else.
+   *
+   * `is_platform_context()` read `app.is_platform` and believed it. Any role
+   * that can run SQL may set that string, so the application's own role
+   * could turn it on and read every tenant's subscription rows — 102 gyms
+   * on the database this was found on — without being platform staff at
+   * all. The application checks isPlatformAdmin before opening platform
+   * context, but this layer exists for the day the application does not.
+   *
+   * These two tests are the fix: asserting the claim alone buys nothing,
+   * and real platform staff still get through.
+   */
+  it('the application role cannot grant itself platform context', async () => {
+    await appRaw.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.is_platform', 'on', true)`;
+
+      const [claimed] = await tx.$queryRawUnsafe<Array<{ platform: boolean }>>(
+        'SELECT is_platform_context() AS platform',
+      );
+      expect(claimed!.platform, 'the flag alone was believed').toBe(false);
+
+      // The tables the claim would have opened.
+      for (const table of [
+        'tenant_subscriptions',
+        'tenant_invoices',
+        'tenant_payments',
+        'usage_counters',
+      ]) {
+        const [row] = await tx.$queryRawUnsafe<Array<{ count: bigint }>>(
+          `SELECT count(*)::bigint AS count FROM ${table}`,
+        );
+        expect(Number(row!.count), `${table} leaked to a forged platform claim`).toBe(0);
+      }
+    });
+  });
+
+  it('real platform staff still get platform context', async () => {
+    const admin = await jobs.user.create({
+      data: {
+        email: `platform.${Date.now()}@example.com`,
+        fullName: 'Platform Staff',
+        status: 'ACTIVE',
+        isPlatformAdmin: true,
+      },
+      select: { id: true },
+    });
+
+    try {
+      await appRaw.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT
+          set_config('app.is_platform', 'on', true),
+          set_config('app.current_user_id', ${admin.id}::text, true)`;
+
+        const [granted] = await tx.$queryRawUnsafe<Array<{ platform: boolean }>>(
+          'SELECT is_platform_context() AS platform',
+        );
+        expect(granted!.platform, 'platform staff were locked out').toBe(true);
+      });
+    } finally {
+      await jobs.user.delete({ where: { id: admin.id } });
+    }
+  });
+
+  /**
+   * The shared library needs a maintenance path, and it must not be a
+   * tenant-visible one.
+   *
+   * exercises has FORCE RLS and the migration role holds no BYPASSRLS, so
+   * the platform could not write its own reference data at all — which is
+   * why the library shipped through the seed and never reached production.
+   * The policy that fixes it is scoped to rows belonging to no gym and to
+   * whoever owns the table. The application role is neither, and these
+   * assertions are what keeps that true.
+   */
+  it('the application role does not own the shared library tables', async () => {
+    const owned = await appRaw.$queryRawUnsafe<Array<{ relname: string }>>(
+      `SELECT c.relname
+         FROM pg_class c
+         JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public'
+          AND c.relname IN ('exercises', 'roles', 'videos', 'video_categories')
+          AND pg_has_role(current_user, c.relowner, 'MEMBER')`,
+    );
+
+    expect(owned.map((row) => row.relname)).toEqual([]);
+  });
+
+  it('the maintenance policy does not let a tenant write the shared library', async () => {
+    await appRaw.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT set_config('app.current_org_id', ${A.orgId}::text, true)`;
+
+      const edited = await tx.$executeRawUnsafe(
+        `UPDATE exercises SET name = 'Vandalised' WHERE "organizationId" IS NULL`,
+      );
+      expect(edited, 'a gym rewrote the shared library').toBe(0);
+
+      const deleted = await tx.$executeRawUnsafe(
+        `DELETE FROM exercises WHERE "organizationId" IS NULL`,
+      );
+      expect(deleted, 'a gym deleted the shared library').toBe(0);
+
+      // An INSERT is refused outright rather than filtered to nothing:
+      // WITH CHECK raises on the row it would have produced, where USING
+      // simply matches none. Both close the door; this one slams it.
+      await expect(
+        tx.$executeRawUnsafe(
+          `INSERT INTO exercises (id, "organizationId", name, "muscleGroup", "updatedAt")
+           SELECT gen_random_uuid(), NULL, 'Smuggled', 'Chest', now()`,
+        ),
+        'a gym added a row to the shared library',
+      ).rejects.toThrow(/row-level security/i);
+    });
+  });
+
   it('the application role cannot become a role that bypasses RLS', async () => {
     const escalations = await appRaw.$queryRawUnsafe<Array<{ rolname: string }>>(
       `SELECT r.rolname

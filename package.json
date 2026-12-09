@@ -19,6 +19,7 @@
     "db:migrate": "pnpm --filter @gym/db migrate",
     "db:migrate:deploy": "pnpm --filter @gym/db migrate:deploy",
     "db:seed": "pnpm --filter @gym/db seed",
+    "db:library:sql": "pnpm --filter @gym/db --silent library:sql",
     "db:reset": "pnpm --filter @gym/db reset",
     "platform:admin": "pnpm --filter @gym/db platform:admin",
     "scan:secrets": "node scripts/scan-secrets.mjs",
