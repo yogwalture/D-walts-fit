@@ -19,7 +19,7 @@ import { CallList, type ListKey, type Row } from './call-list';
  */
 
 export interface Summary {
-  range: { label: string };
+  range: { label: string; from: string; to: string };
   members: {
     total: number;
     active: number;
@@ -153,32 +153,49 @@ export function DashboardClient({
 
   const previous = summary.previous.label;
 
+  /*
+   * Where each figure leads.
+   *
+   * The range travels with the ones whose destination understands dates,
+   * so tapping "Collected" over last month lands on last month's payments
+   * rather than on today's. Every path here resolves to a screen that
+   * exists and a parameter it actually reads — a tile that leads nowhere,
+   * or to an unfiltered list, teaches people to stop tapping.
+   */
+  const period = `from=${summary.range.from}&to=${summary.range.to}`;
+
   const figures: Figure[] = [
     {
       label: 'Active members',
       value: summary.members.active.toLocaleString('en-IN'),
+      href: '/members?filter=active',
       change: null,
       against: previous,
       note: `${summary.members.total.toLocaleString('en-IN')} on the books`,
+      size: 'lead',
     },
     {
       label: 'In today',
       value: summary.attendance.today.toLocaleString('en-IN'),
+      href: '/attendance/today',
       change: null,
       against: previous,
       // The label is left as it came: "FY 2026-27" lowercased reads as a
       // typo, and "Last 30 days" is fine as it is.
       note: `${summary.attendance.averagePerDay} a day over ${summary.range.label}`,
+      size: 'lead',
     },
     {
       label: 'Joined',
       value: summary.members.newInRange.toLocaleString('en-IN'),
+      href: '/members',
       change: change(summary.members.newInRange, summary.previous.newMembers),
       against: previous,
     },
     {
       label: 'Visits',
       value: summary.attendance.inRange.toLocaleString('en-IN'),
+      href: `/reports?${period}`,
       change: change(summary.attendance.inRange, summary.previous.attendance),
       against: previous,
     },
@@ -189,6 +206,8 @@ export function DashboardClient({
         {
           label: 'Collected',
           value: rupees(summary.money.collectedInRange),
+          href: `/finance/payments?${period}`,
+          size: 'lead',
           change: change(
             Number(summary.money.collectedInRange),
             Number(summary.previous.collected),
@@ -199,6 +218,7 @@ export function DashboardClient({
         {
           label: 'Expenses',
           value: rupees(summary.money.expensesInRange),
+          href: '/finance/expenses',
           change: change(Number(summary.money.expensesInRange), Number(summary.previous.expenses)),
           against: previous,
           higherIsBetter: false,
@@ -206,6 +226,7 @@ export function DashboardClient({
         {
           label: 'Net',
           value: rupees(summary.money.netInRange),
+          href: `/reports?${period}`,
           change: null,
           against: previous,
           note: 'Collected less expenses',
@@ -215,6 +236,7 @@ export function DashboardClient({
           label: 'Renewal rate',
           value:
             summary.retention.dueInRange === 0 ? '—' : `${summary.retention.renewalRate}%`,
+          href: '/memberships/subscriptions?expiring=1',
           change: null,
           against: previous,
           note:
@@ -340,19 +362,49 @@ export function DashboardClient({
         </p>
       )}
 
-      <div className="order-5 lg:order-3">
+      {/*
+        The one state this gym is most likely to be in on day one, and the
+        one the dashboard used to handle worst: members on the books and
+        not a single live membership, so every figure reads nought and the
+        whole screen looks broken. It is not broken. It is telling the
+        truth about a gym that has imported its people and not yet sold
+        them anything, and the useful thing is to say so and point at the
+        next step.
+      */}
+      {summary.members.total > 0 && summary.members.active === 0 && (
+        <section className="order-2 rounded-card border border-amber-200 bg-amber-50 px-5 py-4 dark:border-amber-900 dark:bg-amber-950">
+          <h2 className="text-base font-semibold text-amber-900 dark:text-amber-200">
+            {summary.members.total.toLocaleString('en-IN')} members, none on a live membership
+          </h2>
+          <p className="mt-1 text-sm text-amber-900/80 dark:text-amber-200/80">
+            Every figure below reads nought because nothing is currently sold. Sell a membership
+            against a member and this dashboard starts showing your real numbers.
+          </p>
+          <Link
+            href="/members"
+            className="mt-3 inline-flex min-h-11 items-center rounded-control bg-amber-900 px-4 text-sm font-medium text-white hover:bg-amber-800 dark:bg-amber-200 dark:text-amber-950"
+          >
+            Open the member list
+          </Link>
+        </section>
+      )}
+
+      <div className="order-4 lg:order-3">
+        <Section title="Needs you today" />
+        <NeedsYou items={items} />
+      </div>
+
+      <div className="order-5 lg:order-4">
+        <Section title="Members" href="/members" />
         <Figures figures={figures} busy={busy} />
       </div>
 
       {canSeeMoney && (
-        <div className="order-6 lg:order-4">
+        <div className="order-6 lg:order-5">
+          <Section title="Money" href={`/reports?${period}`} />
           <Figures figures={moneyFigures} busy={busy} />
         </div>
       )}
-
-      <div className="order-4 lg:order-5">
-        <NeedsYou items={items} />
-      </div>
 
       {quickActions.length > 0 && (
         <nav aria-label="Quick actions" className="order-3 lg:order-6">
@@ -384,6 +436,31 @@ export function DashboardClient({
       <div className="order-8">
         <CallList lists={callLists} canCollect={canCollect} gymName={gymName} />
       </div>
+    </div>
+  );
+}
+/**
+ * A heading over each band of the dashboard.
+ *
+ * Eight figures in one unbroken grid is a wall. Naming the bands — what
+ * needs doing, members, money — lets somebody find the part they came for
+ * without reading all of it.
+ */
+function Section({ title, href }: { title: string; href?: string }) {
+  return (
+    <div className="mb-2 flex items-center justify-between gap-3">
+      <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-subtle">{title}</h2>
+      {href && (
+        // -my-2 py-2 keeps the band tight while giving the finger a 44px
+        // target. Measured at 390px it was 20px tall, which on a phone is
+        // a link you aim at rather than tap.
+        <Link
+          href={href}
+          className="-my-2 inline-flex min-h-[2.75rem] items-center rounded-control px-2 py-2 text-sm font-medium text-accent hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          See all
+        </Link>
+      )}
     </div>
   );
 }
