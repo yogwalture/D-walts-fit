@@ -141,6 +141,12 @@ const NAVIGATION: NavSection[] = [
   {
     heading: 'Settings',
     items: [
+      {
+        href: '/settings/gym',
+        label: 'Gym details',
+        permission: 'org.profile.read',
+        built: true,
+      },
       { href: '/settings/users', label: 'Access', permission: 'org.user.read', built: true },
       {
         href: '/settings/branches',
@@ -272,6 +278,23 @@ export default async function GymLayout({ children }: { children: React.ReactNod
             <p className="truncate text-base font-medium text-ink">{session.user.fullName}</p>
             <p className="truncate text-sm text-ink-muted">{session.role?.name}</p>
           </div>
+
+          {/*
+            The platform console had no link anywhere in the product. It was
+            reachable only by typing /admin, which meant the person it was
+            built for had to already know it existed. Shown to platform
+            staff alone — and the page checks for itself, because a hidden
+            link is not a permission.
+          */}
+          {session.user.isPlatformAdmin && (
+            <Link
+              href="/admin"
+              className="mb-1 flex min-h-11 items-center rounded-control px-3 text-base font-medium text-ink-muted hover:bg-surface-muted hover:text-ink"
+            >
+              Platform console
+            </Link>
+          )}
+
           <SignOutButton />
         </div>
       </aside>
