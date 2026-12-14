@@ -337,7 +337,7 @@ export function SessionPlayer({ day, onClose }: { day: SessionDay; onClose: () =
                 aria-label={`Mark set ${setIndex + 1} done`}
                 className={`flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control border text-lg transition-colors ${
                   row.done
-                    ? 'border-accent bg-accent text-white'
+                    ? 'border-accent bg-accent text-accent-ink'
                     : 'border-line text-ink-subtle active:bg-surface-muted'
                 }`}
               >
