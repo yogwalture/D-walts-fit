@@ -1,5 +1,6 @@
 import { withTenant } from '@gym/db';
 import { writeAudit } from '../audit/log';
+import { AppError } from '../errors';
 import { requirePermission, type ResolvedPermissions } from '../rbac/engine';
 
 /**
@@ -35,6 +36,10 @@ export interface GymProfile {
   city: string | null;
   state: string | null;
   postalCode: string | null;
+  /** The gym's accent colour. Drives the whole palette on their own pages. */
+  accentColor: string;
+  /** When the logo was last uploaded, or null when there is none. */
+  logoUpdatedAt: string | null;
   /** True once there is enough here to print a compliant tax invoice. */
   invoiceReady: boolean;
 }
@@ -55,7 +60,7 @@ export async function getGymProfile(
   requirePermission(permissions, 'org.profile.read');
 
   return withTenant(ctx, async (tx) => {
-    const [org, settings] = await Promise.all([
+    const [org, settings, branding] = await Promise.all([
       tx.organization.findFirstOrThrow({ select: { name: true, legalName: true } }),
       tx.orgSetting.findFirst({
         select: {
@@ -66,6 +71,7 @@ export async function getGymProfile(
           legalAddress: true,
         },
       }),
+      tx.orgBranding.findFirst({ select: { accentColor: true, logoUpdatedAt: true } }),
     ]);
 
     const address = (settings?.legalAddress ?? {}) as StoredAddress;
@@ -86,6 +92,8 @@ export async function getGymProfile(
       city: address.city ?? null,
       state: address.state ?? null,
       postalCode: address.postalCode ?? null,
+      accentColor: branding?.accentColor ?? '#BF0F0B',
+      logoUpdatedAt: branding?.logoUpdatedAt?.toISOString() ?? null,
       invoiceReady,
     };
   });
@@ -93,6 +101,8 @@ export async function getGymProfile(
 
 export interface GymProfileUpdate {
   name: string;
+  /** A six-digit hex colour. Rejected rather than stored if it is not. */
+  accentColor?: string;
   legalName?: string;
   gstin?: string;
   panNumber?: string;
@@ -167,6 +177,25 @@ export async function updateGymProfile(
         where: { displayName: before.name },
         data: { displayName: name },
       });
+    }
+
+    /*
+     * The gym's colour.
+     *
+     * Validated here rather than trusted, because this value is written
+     * into a <style> block on every page of their portal. A field that
+     * reaches CSS unchecked is a field that can close the rule and open
+     * another one, so anything that is not six hex digits is refused
+     * outright rather than sanitised into something almost right.
+     */
+    if (input.accentColor !== undefined) {
+      const colour = input.accentColor.trim();
+      if (!/^#[0-9a-f]{6}$/i.test(colour)) {
+        throw new AppError('VALIDATION_FAILED', 'Pick one of the colours offered.', [
+          { field: 'accentColor', issue: 'Not a colour' },
+        ]);
+      }
+      await tx.orgBranding.updateMany({ data: { accentColor: colour.toUpperCase() } });
     }
 
     const existing = await tx.orgSetting.findFirst({
