@@ -430,6 +430,50 @@ Recorded because each one says something about where the bugs actually are.
 
 ## Changelog
 
+**14 December 2026 — The Spartans palette, and an icon for every tab**
+
+Two things Yogeshwar asked for together: the theme in his own gym's
+colours, and a mark beside every item in the menu.
+
+The palette was read off the Spartans Fitness logo rather than guessed. The
+crimson is the weighted average of every saturated red pixel in the
+artwork, which is a truer match than the single brightest one -- the
+brightest is a clipped highlight nobody perceives as the brand colour. The
+greys went warm to follow the logo's blacks, which carry a brown cast; a
+cool blue-grey beside this red reads as a mistake.
+
+Every colour pair was checked for contrast rather than eyeballed, and one
+check changed the design. White on the dark-mode accent is 3.38:1, which
+fails AA. So the colour that sits ON the accent became its own token --
+white in light mode at 6.39:1, near-black in dark mode at 5.91:1 -- instead
+of white being assumed. A red bright enough to read on black is too bright
+to put white text on. Fifteen files were carrying a hardcoded white on the
+accent and now use that token.
+
+What did not change is the semantic colours. Money collected stays green
+and money owed stays red, in both themes, because those say "in" and "out"
+rather than "Spartans". A till reading in brand crimson would read as a
+warning.
+
+The icons are thirty-one shapes drawn as plain geometry in
+components/nav-icons, not pulled from a package: a dependency for thirty
+small drawings is thirty kilobytes and a version to keep up with, and these
+inherit currentColor so the active, muted and locked states need no second
+set. They are deliberately ordinary objects -- a card, a clock, a bag, a
+shield. None is anybody's logo, including the one beside the WhatsApp
+setting, which is an ordinary speech bubble. No icon is ever the only
+label; each sits beside its text, because a glyph alone is a guess.
+
+The logo itself is not in the code. It belongs to Spartans Fitness, not to
+the product, and this is a portal other gyms sign into -- so it goes in
+Settings, Gym details, where org_branding already has a field for it, and
+every gym's own logo and accent override these defaults without a rebuild.
+
+Verified against a production build at 1440px and 390px, light and dark:
+all thirty-one sidebar tabs and four bottom-bar tabs carry an icon, the
+tokens resolve to the sampled values in both themes, and zero console
+errors. 844 tests pass; lint clean.
+
 **14 December 2026 — The dashboard had the figures and was hiding them**
 
 Yogeshwar sent screenshots of another gym app's dashboard and asked for the
