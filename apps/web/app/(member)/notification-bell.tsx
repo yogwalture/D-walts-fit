@@ -23,7 +23,7 @@ export function NotificationBell({ unread }: { unread: number }) {
         <path d="M10.3 19a2 2 0 0 0 3.4 0" strokeLinecap="round" />
       </svg>
       {unread > 0 && (
-        <span className="absolute right-1.5 top-1.5 min-w-[1.1rem] rounded-full bg-accent px-1 text-center text-[0.7rem] font-semibold leading-[1.1rem] text-white">
+        <span className="absolute right-1.5 top-1.5 min-w-[1.1rem] rounded-full bg-accent px-1 text-center text-[0.7rem] font-semibold leading-[1.1rem] text-accent-ink">
           {unread > 9 ? '9+' : unread}
         </span>
       )}

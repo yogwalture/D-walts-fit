@@ -64,7 +64,7 @@ export default async function MemberLayout({ children }: { children: React.React
     <div className="flex min-h-screen flex-col bg-canvas">
       <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line bg-surface px-4">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-accent text-sm font-semibold text-white">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-accent text-sm font-semibold text-accent-ink">
             {gymName.charAt(0) || 'G'}
           </div>
           <span className="truncate text-base font-semibold text-ink">{gymName}</span>
