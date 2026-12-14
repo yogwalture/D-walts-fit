@@ -3,6 +3,7 @@ import { requireSession, holds, planLock } from '@/lib/current-session';
 import { SignOutButton } from '@/components/sign-out-button';
 import { OrganizationSwitcher } from '@/components/organization-switcher';
 import { NavIcon } from '@/components/nav-icons';
+import { brandCss } from '@/lib/theme';
 
 /**
  * The gym portal shell.
@@ -281,13 +282,43 @@ export default async function GymLayout({ children }: { children: React.ReactNod
 
   const gymName = session.organization?.branding.displayName ?? session.organization?.name ?? '';
 
+  /*
+   * The gym's own colour, finally applied.
+   *
+   * org_branding has carried an accentColor since the first migration and
+   * nothing ever read it onto the page, which made white-label a column
+   * rather than a feature. It is injected as a style block rather than an
+   * inline style because the dark variant needs its own rule: one accent
+   * cannot serve both modes, since a colour dark enough to read on white is
+   * too dark to read on black.
+   *
+   * Null for a gym on the default, so the usual case ships no extra bytes.
+   */
+  const brand = brandCss(session.organization?.branding.accentColor);
+  const logoAt = session.organization?.branding.logoUpdatedAt ?? null;
+
   return (
     <div className="flex min-h-screen bg-canvas">
+      {brand && <style dangerouslySetInnerHTML={{ __html: brand }} />}
       <aside className="hidden w-60 shrink-0 flex-col border-r border-line bg-surface lg:flex">
         <div className="flex h-14 items-center gap-2.5 border-b border-line px-4">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-accent text-sm font-semibold text-accent-ink">
-            {gymName.charAt(0) || 'G'}
-          </div>
+          {/*
+            The gym's own logo where they have uploaded one, and the initial
+            on the accent where they have not. The timestamp in the query
+            busts the cache, so a replaced logo shows up at once instead of
+            when somebody next clears their browser.
+          */}
+          {logoAt ? (
+            <img
+              src={`/api/v1/org/logo?v=${encodeURIComponent(logoAt)}`}
+              alt={gymName}
+              className="h-7 w-7 shrink-0 rounded-control object-contain"
+            />
+          ) : (
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-accent text-sm font-semibold text-accent-ink">
+              {gymName.charAt(0) || 'G'}
+            </div>
+          )}
           <span className="truncate text-base font-semibold text-ink">{gymName}</span>
         </div>
 
