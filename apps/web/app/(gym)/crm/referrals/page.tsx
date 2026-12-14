@@ -107,7 +107,7 @@ export default async function ReferralsPage({
           aria-current={!status ? 'page' : undefined}
           className={
             !status
-              ? 'min-h-[2.75rem] rounded-control bg-accent px-3.5 py-2.5 text-sm font-medium text-white'
+              ? 'min-h-[2.75rem] rounded-control bg-accent px-3.5 py-2.5 text-sm font-medium text-accent-ink'
               : 'min-h-[2.75rem] rounded-control border border-line px-3.5 py-2.5 text-sm font-medium text-ink-muted hover:bg-canvas'
           }
         >
@@ -120,7 +120,7 @@ export default async function ReferralsPage({
             aria-current={status === value ? 'page' : undefined}
             className={
               status === value
-                ? 'min-h-[2.75rem] rounded-control bg-accent px-3.5 py-2.5 text-sm font-medium capitalize text-white'
+                ? 'min-h-[2.75rem] rounded-control bg-accent px-3.5 py-2.5 text-sm font-medium capitalize text-accent-ink'
                 : 'min-h-[2.75rem] rounded-control border border-line px-3.5 py-2.5 text-sm font-medium capitalize text-ink-muted hover:bg-canvas'
             }
           >
