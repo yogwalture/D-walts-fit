@@ -18,9 +18,24 @@ const FILTERS = [
   { value: 'active', label: 'Active' },
   { value: 'expiring', label: 'Expiring' },
   { value: 'expired', label: 'Expired' },
+  { value: 'lapsed', label: 'Just lapsed' },
   { value: 'unpaid', label: 'Owes money' },
+  { value: 'demo', label: 'On trial' },
   { value: 'inactive', label: 'Inactive' },
 ] as const;
+
+/**
+ * Filters you arrive on rather than browse to.
+ *
+ * Today's birthdays are a dashboard tile, not something anybody scans a tab
+ * row for, and a row of ten tabs on a 390px phone is a row nobody reads.
+ * They appear as a tab only while you are on one, so the screen still says
+ * what it is showing and there is a way back out.
+ */
+const ARRIVALS: Record<string, string> = {
+  birthday: 'Birthdays today',
+  anniversary: 'Anniversaries today',
+};
 
 export function MemberFilters({ filter, search }: { filter: string; search: string }) {
   const router = useRouter();
@@ -75,6 +90,12 @@ export function MemberFilters({ filter, search }: { filter: string; search: stri
             </button>
           );
         })}
+
+        {ARRIVALS[filter] && (
+          <span className="rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-white">
+            {ARRIVALS[filter]}
+          </span>
+        )}
       </div>
     </div>
   );
