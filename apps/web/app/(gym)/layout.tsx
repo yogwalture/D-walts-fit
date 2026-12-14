@@ -63,6 +63,12 @@ const NAVIGATION: NavSection[] = [
         built: true,
       },
       {
+        href: '/attendance/qr',
+        label: 'Check-in code',
+        permission: 'attendance.checkin.create',
+        built: true,
+      },
+      {
         href: '/memberships/subscriptions',
         label: 'Subscriptions',
         permission: 'memberships.subscription.read',
@@ -99,6 +105,12 @@ const NAVIGATION: NavSection[] = [
     items: [
       { href: '/crm/leads', label: 'Enquiries', permission: 'crm.lead.read', built: true },
       {
+        href: '/communication/announcements',
+        label: 'Announcements',
+        permission: 'comms.campaign.create',
+        built: true,
+      },
+      {
         href: '/communication/compose',
         label: 'Messages',
         permission: 'comms.message.send',
@@ -116,6 +128,12 @@ const NAVIGATION: NavSection[] = [
         href: '/fitness/workout-plans',
         label: 'Workouts',
         permission: 'fitness.workout.read',
+        built: true,
+      },
+      {
+        href: '/fitness/diet-plans',
+        label: 'Diet plans',
+        permission: 'fitness.diet.read',
         built: true,
       },
       {
