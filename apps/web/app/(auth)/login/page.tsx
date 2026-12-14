@@ -17,7 +17,7 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-12">
       <div className="w-full max-w-sm animate-fade-in">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-card bg-accent text-lg font-semibold text-white">
+          <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-card bg-accent text-lg font-semibold text-accent-ink">
             {appName.charAt(0)}
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink">Sign in</h1>
