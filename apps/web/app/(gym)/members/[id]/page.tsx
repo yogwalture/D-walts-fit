@@ -1,7 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { withTenant } from '@gym/db';
-import { getMember, listTrainers } from '@gym/core';
+import {
+  getMember,
+  listDietPlans,
+  listMeasurements,
+  listMemberDietAssignments,
+  listTrainers,
+} from '@gym/core';
 import { requireActor, holds } from '@/lib/current-session';
 import {
   Badge,
@@ -18,6 +24,9 @@ import {
 import { SellMembershipPanel } from './sell-panel';
 import { TrainerPicker } from './trainer-picker';
 import { TakePaymentPanel } from './payment-panel';
+import { MeasurementsPanel } from './measurements-panel';
+import { TrialPanel } from './trial-panel';
+import { DietPanel } from './diet-panel';
 
 export const metadata: Metadata = { title: 'Member' };
 export const dynamic = 'force-dynamic';
@@ -43,7 +52,8 @@ export default async function MemberPage({
 
   const member = await getMember(ctx, actor.permissions, id);
 
-  const [plans, attendance, payments, trainers] = await Promise.all([
+  const [plans, attendance, payments, trainers, measurements, dietAssignments, dietPlans] =
+    await Promise.all([
     holds(session, 'memberships.subscription.create')
       ? withTenant(ctx, (tx) =>
           tx.membershipPlan.findMany({
@@ -83,6 +93,15 @@ export default async function MemberPage({
       : Promise.resolve([]),
     holds(session, 'members.member.update') && holds(session, 'staff.profile.read')
       ? listTrainers(ctx, actor.permissions)
+      : Promise.resolve([]),
+    holds(session, 'fitness.assessment.read')
+      ? listMeasurements(ctx, actor.permissions, { memberId: id, limit: 24 })
+      : Promise.resolve(null),
+    holds(session, 'fitness.diet.read')
+      ? listMemberDietAssignments(ctx, actor.permissions, { memberId: id })
+      : Promise.resolve(null),
+    holds(session, 'fitness.diet.assign')
+      ? listDietPlans(ctx, actor.permissions)
       : Promise.resolve([]),
   ]);
 
@@ -173,6 +192,14 @@ export default async function MemberPage({
         />
       )}
 
+      {!live && plans.length > 0 && holds(session, 'memberships.subscription.create') && (
+        <TrialPanel
+          memberId={id}
+          memberName={member.firstName}
+          plans={plans.map((plan) => ({ id: plan.id, name: plan.name }))}
+        />
+      )}
+
       {owes > 0 && holds(session, 'finance.payment.create') && (
         <TakePaymentPanel memberId={id} outstanding={member.outstandingAmount.toString()} />
       )}
@@ -231,6 +258,26 @@ export default async function MemberPage({
           ]}
         />
       </Card>
+
+      {dietAssignments && (
+        <DietPanel
+          memberId={id}
+          memberName={member.firstName}
+          assignments={dietAssignments}
+          plans={dietPlans.map((plan) => ({ id: plan.id, name: plan.name }))}
+          canAssign={holds(session, 'fitness.diet.assign')}
+        />
+      )}
+
+      {measurements && (
+        <MeasurementsPanel
+          memberId={id}
+          memberName={member.firstName}
+          rows={measurements.rows}
+          change={measurements.change}
+          canRecord={holds(session, 'fitness.assessment.create')}
+        />
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Recent visits" padded={false}>
