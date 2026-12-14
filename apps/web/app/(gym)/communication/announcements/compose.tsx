@@ -164,7 +164,7 @@ export function ComposeAnnouncement() {
               onClick={() => setAudience(option.value)}
               className={
                 audience === option.value
-                  ? 'min-h-[2.75rem] rounded-control bg-accent px-3 text-sm font-medium text-white'
+                  ? 'min-h-[2.75rem] rounded-control bg-accent px-3 text-sm font-medium text-accent-ink'
                   : 'min-h-[2.75rem] rounded-control border border-line px-3 text-sm font-medium text-ink-muted hover:bg-canvas'
               }
             >

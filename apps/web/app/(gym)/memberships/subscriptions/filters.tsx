@@ -67,7 +67,7 @@ export function SubscriptionFilters({
               onClick={() => go(new URLSearchParams({ status: option.value }))}
               className={
                 active
-                  ? 'rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-white'
+                  ? 'rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink'
                   : 'rounded-control border border-line px-3 py-1.5 text-sm font-medium text-ink-muted hover:bg-canvas'
               }
             >
@@ -83,7 +83,7 @@ export function SubscriptionFilters({
           onClick={() => go(new URLSearchParams({ expiring: '1' }))}
           className={
             expiring
-              ? 'rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-white'
+              ? 'rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink'
               : 'rounded-control border border-line px-3 py-1.5 text-sm font-medium text-ink-muted hover:bg-canvas'
           }
         >

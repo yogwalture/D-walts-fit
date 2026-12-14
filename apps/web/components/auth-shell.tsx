@@ -21,7 +21,7 @@ export function AuthShell({
         <div className="mb-8 text-center">
           <Link
             href="/"
-            className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-card bg-accent text-lg font-semibold text-white"
+            className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-card bg-accent text-lg font-semibold text-accent-ink"
             aria-label={appName}
           >
             {appName.charAt(0)}

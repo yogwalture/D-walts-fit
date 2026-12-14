@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { requireSession, holds, planLock } from '@/lib/current-session';
 import { SignOutButton } from '@/components/sign-out-button';
 import { OrganizationSwitcher } from '@/components/organization-switcher';
+import { NavIcon } from '@/components/nav-icons';
 
 /**
  * The gym portal shell.
@@ -16,6 +17,8 @@ import { MobileNav } from './mobile-nav';
 interface NavItem {
   href: string;
   label: string;
+  /** Key into NAV_ICONS. Never the only label -- it sits beside the text. */
+  icon: string;
   /** Omitted for a page any signed-in user may open, such as their own security settings. */
   permission?: string;
   /**
@@ -40,6 +43,7 @@ const NAVIGATION: NavSection[] = [
     items: [
       {
         href: '/dashboard',
+        icon: 'dashboard',
         label: 'Dashboard',
         permission: 'analytics.dashboard.read',
         built: true,
@@ -49,27 +53,31 @@ const NAVIGATION: NavSection[] = [
   {
     heading: 'Members',
     items: [
-      { href: '/members', label: 'Members', permission: 'members.member.read', built: true },
+      { href: '/members', icon: 'members', label: 'Members', permission: 'members.member.read', built: true },
       {
         href: '/memberships/plans',
+        icon: 'plans',
         label: 'Plans',
         permission: 'memberships.plan.read',
         built: true,
       },
       {
         href: '/attendance/today',
+        icon: 'attendance',
         label: 'Attendance',
         permission: 'attendance.record.read',
         built: true,
       },
       {
         href: '/attendance/qr',
+        icon: 'checkinCode',
         label: 'Check-in code',
         permission: 'attendance.checkin.create',
         built: true,
       },
       {
         href: '/memberships/subscriptions',
+        icon: 'subscriptions',
         label: 'Subscriptions',
         permission: 'memberships.subscription.read',
         built: true,
@@ -81,43 +89,49 @@ const NAVIGATION: NavSection[] = [
     items: [
       {
         href: '/finance/payments',
+        icon: 'payments',
         label: 'Payments',
         permission: 'finance.payment.read',
         built: true,
       },
       {
         href: '/finance/invoices',
+        icon: 'invoices',
         label: 'Invoices',
         permission: 'finance.invoice.read',
         built: true,
       },
       {
         href: '/finance/expenses',
+        icon: 'expenses',
         label: 'Expenses',
         permission: 'finance.expense.read',
         built: true,
       },
-      { href: '/reports', label: 'Reports', permission: 'finance.report.read', built: true },
+      { href: '/reports', icon: 'reports', label: 'Reports', permission: 'finance.report.read', built: true },
     ],
   },
   {
     heading: 'Growth',
     items: [
-      { href: '/crm/leads', label: 'Enquiries', permission: 'crm.lead.read', built: true },
+      { href: '/crm/leads', icon: 'enquiries', label: 'Enquiries', permission: 'crm.lead.read', built: true },
       {
         href: '/crm/referrals',
+        icon: 'referrals',
         label: 'Referrals',
         permission: 'crm.referral.read',
         built: true,
       },
       {
         href: '/communication/announcements',
+        icon: 'announcements',
         label: 'Announcements',
         permission: 'comms.campaign.create',
         built: true,
       },
       {
         href: '/communication/compose',
+        icon: 'messages',
         label: 'Messages',
         permission: 'comms.message.send',
         built: true,
@@ -127,35 +141,40 @@ const NAVIGATION: NavSection[] = [
   {
     heading: 'Operations',
     items: [
-      { href: '/staff', label: 'Team', permission: 'staff.profile.read', built: true },
-      { href: '/staff/rota', label: 'Rota', permission: 'staff.attendance.read', built: true },
-      { href: '/staff/payroll', label: 'Payroll', permission: 'staff.payroll.read', built: true },
+      { href: '/staff', icon: 'team', label: 'Team', permission: 'staff.profile.read', built: true },
+      { href: '/staff/rota', icon: 'rota', label: 'Rota', permission: 'staff.attendance.read', built: true },
+      { href: '/staff/payroll', icon: 'payroll', label: 'Payroll', permission: 'staff.payroll.read', built: true },
       {
         href: '/fitness/workout-plans',
+        icon: 'workouts',
         label: 'Workouts',
         permission: 'fitness.workout.read',
         built: true,
       },
       {
         href: '/fitness/diet-plans',
+        icon: 'diet',
         label: 'Diet plans',
         permission: 'fitness.diet.read',
         built: true,
       },
       {
         href: '/fitness/exercises',
+        icon: 'exercises',
         label: 'Exercises',
         permission: 'fitness.exercise.read',
         built: true,
       },
       {
         href: '/classes/schedule',
+        icon: 'classes',
         label: 'Classes',
         permission: 'classes.class.read',
         built: true,
       },
       {
         href: '/inventory/products',
+        icon: 'shop',
         label: 'Shop',
         permission: 'inventory.product.read',
         built: true,
@@ -167,48 +186,55 @@ const NAVIGATION: NavSection[] = [
     items: [
       {
         href: '/settings/gym',
+        icon: 'gym',
         label: 'Gym details',
         permission: 'org.profile.read',
         built: true,
       },
-      { href: '/settings/users', label: 'Access', permission: 'org.user.read', built: true },
+      { href: '/settings/users', icon: 'access', label: 'Access', permission: 'org.user.read', built: true },
       {
         href: '/settings/branches',
+        icon: 'branches',
         label: 'Branches',
         permission: 'org.branch.read',
         built: true,
       },
       {
         href: '/settings/whatsapp',
+        icon: 'whatsapp',
         label: 'WhatsApp',
         permission: 'comms.template.read',
         built: true,
       },
       {
         href: '/settings/payments',
+        icon: 'onlinePayments',
         label: 'Online payments',
         permission: 'org.integration.read',
         built: true,
       },
       {
         href: '/settings/billing',
+        icon: 'billing',
         label: 'Subscription',
         permission: 'org.billing.read',
         built: true,
       },
       {
         href: '/settings/audit',
+        icon: 'audit',
         label: 'Activity log',
         permission: 'org.audit.read',
         built: true,
       },
       {
         href: '/settings/export',
+        icon: 'export',
         label: 'Export data',
         permission: 'org.export.create',
         built: true,
       },
-      { href: '/settings/security', label: 'Security', built: true },
+      { href: '/settings/security', icon: 'security', label: 'Security', built: true },
     ],
   },
 ];
@@ -259,7 +285,7 @@ export default async function GymLayout({ children }: { children: React.ReactNod
     <div className="flex min-h-screen bg-canvas">
       <aside className="hidden w-60 shrink-0 flex-col border-r border-line bg-surface lg:flex">
         <div className="flex h-14 items-center gap-2.5 border-b border-line px-4">
-          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-accent text-sm font-semibold text-white">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-accent text-sm font-semibold text-accent-ink">
             {gymName.charAt(0) || 'G'}
           </div>
           <span className="truncate text-base font-semibold text-ink">{gymName}</span>
@@ -280,7 +306,10 @@ export default async function GymLayout({ children }: { children: React.ReactNod
                       href={item.href}
                       className="nav-item flex items-center justify-between gap-2"
                     >
-                      <span className="truncate">{item.label}</span>
+                      <span className="flex min-w-0 items-center gap-2.5">
+                        <NavIcon name={item.icon} />
+                        <span className="truncate">{item.label}</span>
+                      </span>
                       {item.locked && (
                         <span
                           className="shrink-0 rounded-full bg-canvas px-1.5 py-0.5 text-[11px] font-medium text-ink-subtle"
@@ -349,6 +378,7 @@ export default async function GymLayout({ children }: { children: React.ReactNod
           items: section.items.map((item) => ({
             href: item.href,
             label: item.label,
+            icon: item.icon,
             locked: item.locked,
           })),
         }))}

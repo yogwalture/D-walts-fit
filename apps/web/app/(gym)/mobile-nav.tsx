@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { TapDim, TapPending } from '@/components/tap-feedback';
+import { NavIcon } from '@/components/nav-icons';
 import { useEffect, useState } from 'react';
 
 /**
@@ -23,6 +24,7 @@ import { useEffect, useState } from 'react';
 export interface MobileItem {
   href: string;
   label: string;
+  icon: string;
   locked: boolean;
 }
 
@@ -169,7 +171,10 @@ export function MobileNav({
                           }`}
                         >
                           <TapDim>
-                            <span className="truncate">{item.label}</span>
+                            <span className="flex min-w-0 items-center gap-2.5">
+                              <NavIcon name={item.icon} />
+                              <span className="truncate">{item.label}</span>
+                            </span>
                           </TapDim>
                           {item.locked && (
                             <span

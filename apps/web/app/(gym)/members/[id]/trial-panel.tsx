@@ -115,7 +115,7 @@ export function TrialPanel({
                 onClick={() => setDays(length)}
                 className={
                   days === length
-                    ? 'min-h-[2.75rem] rounded-control bg-accent px-3 text-sm font-medium text-white'
+                    ? 'min-h-[2.75rem] rounded-control bg-accent px-3 text-sm font-medium text-accent-ink'
                     : 'min-h-[2.75rem] rounded-control border border-line px-3 text-sm font-medium text-ink-muted hover:bg-canvas'
                 }
               >

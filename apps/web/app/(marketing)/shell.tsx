@@ -23,7 +23,7 @@ export function PublicShell({
       <header className="border-b border-line bg-surface">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 lg:px-6">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-control bg-accent text-sm font-semibold text-white">
+            <span className="flex h-7 w-7 items-center justify-center rounded-control bg-accent text-sm font-semibold text-accent-ink">
               {appName.charAt(0)}
             </span>
             <span className="text-base font-semibold text-ink">{appName}</span>
