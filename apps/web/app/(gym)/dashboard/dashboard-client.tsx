@@ -1,5 +1,6 @@
 'use client';
 
+import type { DashboardSummary } from '@gym/core';
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Figures, type Figure } from './figures';
@@ -18,21 +19,15 @@ import { CallList, type ListKey, type Row } from './call-list';
  * layout already drew.
  */
 
-export interface Summary {
-  range: { label: string; from: string; to: string };
-  members: {
-    total: number;
-    active: number;
-    expiringIn7Days: number;
-    newInRange: number;
-    inactive30Days: number;
-  };
-  attendance: { today: number; inRange: number; averagePerDay: number };
-  money: { collectedInRange: string; outstanding: string; expensesInRange: string; netInRange: string };
-  leads: { open: number };
-  retention: { renewalRate: number; renewedInRange: number; dueInRange: number };
-  previous: { label: string; collected: string; expenses: string; attendance: number; newMembers: number };
-}
+/**
+ * Exactly what the service returns, rather than a copy of the fields this
+ * screen happens to use today.
+ *
+ * It was a hand-written subset, and the two drifted the moment the summary
+ * grew: the server was sending figures this file's own type insisted did
+ * not exist. Type-only, so no server code reaches the browser bundle.
+ */
+export type Summary = DashboardSummary;
 
 export interface Charts {
   revenue: SeriesPoint[];
@@ -164,37 +159,134 @@ export function DashboardClient({
    */
   const period = `from=${summary.range.from}&to=${summary.range.to}`;
 
-  const figures: Figure[] = [
-    {
-      label: 'Active members',
-      value: summary.members.active.toLocaleString('en-IN'),
-      href: '/members?filter=active',
-      change: null,
-      against: previous,
-      note: `${summary.members.total.toLocaleString('en-IN')} on the books`,
-      size: 'lead',
-    },
+  const n = (value: number): string => value.toLocaleString('en-IN');
+
+  /*
+   * Today, whatever range is selected above.
+   *
+   * These four answer "how is today going", which is the question an owner
+   * opens the app to ask. They deliberately ignore the range picker: a
+   * figure labelled "In today" that changes when you select last month is
+   * a figure nobody can trust.
+   */
+  const todayFigures: Figure[] = [
     {
       label: 'In today',
-      value: summary.attendance.today.toLocaleString('en-IN'),
+      value: n(summary.attendance.today),
       href: '/attendance/today',
       change: null,
       against: previous,
-      // The label is left as it came: "FY 2026-27" lowercased reads as a
-      // typo, and "Last 30 days" is fine as it is.
       note: `${summary.attendance.averagePerDay} a day over ${summary.range.label}`,
       size: 'lead',
     },
     {
-      label: 'Joined',
-      value: summary.members.newInRange.toLocaleString('en-IN'),
+      label: 'Joined today',
+      value: n(summary.members.joinedToday),
       href: '/members',
-      change: change(summary.members.newInRange, summary.previous.newMembers),
+      change: null,
       against: previous,
+      note: `${n(summary.members.newInRange)} over ${summary.range.label}`,
+    },
+    {
+      label: 'Renewed today',
+      value: n(summary.retention.renewedToday),
+      href: '/memberships/subscriptions',
+      change: null,
+      against: previous,
+      note: `${n(summary.retention.renewedInRange)} over ${summary.range.label}`,
+    },
+    ...(canSeeMoney
+      ? [
+          {
+            label: 'Collected today',
+            value: rupees(summary.money.collectedToday),
+            href: '/finance/payments',
+            change: null,
+            against: previous,
+            note: 'What is in the till',
+            tone: 'good' as const,
+            size: 'lead' as const,
+          },
+        ]
+      : []),
+  ];
+
+  /*
+   * People worth a message today.
+   *
+   * Grouped because they are one job, not four: somebody sits down with the
+   * phone and works through them. Scattered across a wall of tiles sorted by
+   * subject — members here, money there — that job never looks like a job,
+   * which is why these are the numbers gyms say they never get round to.
+   */
+  const reachFigures: Figure[] = [
+    {
+      label: 'Birthdays',
+      value: n(summary.members.birthdaysToday),
+      href: '/members?filter=birthday',
+      change: null,
+      against: previous,
+      note: 'Today',
+      tone: summary.members.birthdaysToday > 0 ? 'good' : 'default',
+    },
+    {
+      label: 'Anniversaries',
+      value: n(summary.members.anniversariesToday),
+      href: '/members?filter=anniversary',
+      change: null,
+      against: previous,
+      note: 'Years since joining',
+    },
+    {
+      label: 'Follow-ups',
+      value: n(summary.leads.followUpsToday),
+      href: '/crm/leads?filter=today',
+      change: null,
+      against: previous,
+      note: 'Enquiries due today',
+      tone: summary.leads.followUpsToday > 0 ? 'warn' : 'default',
+    },
+    {
+      label: 'Just lapsed',
+      value: n(summary.members.expiredLast7Days),
+      href: '/members?filter=lapsed',
+      change: null,
+      against: previous,
+      note: 'In the last seven days',
+      tone: summary.members.expiredLast7Days > 0 ? 'warn' : 'default',
+    },
+  ];
+
+  const figures: Figure[] = [
+    {
+      label: 'Active members',
+      value: n(summary.members.active),
+      href: '/members?filter=active',
+      change: null,
+      against: previous,
+      note: `${n(summary.members.total)} on the books`,
+      size: 'lead',
+    },
+    {
+      label: 'Expiring',
+      value: n(summary.members.expiringIn7Days),
+      href: '/members?filter=expiring',
+      change: null,
+      against: previous,
+      note: 'Within seven days',
+      tone: summary.members.expiringIn7Days > 0 ? 'warn' : 'default',
+    },
+    {
+      label: 'On trial',
+      value: n(summary.memberships.demosActive),
+      href: '/members?filter=demo',
+      change: null,
+      against: previous,
+      note: 'Free trials running',
     },
     {
       label: 'Visits',
-      value: summary.attendance.inRange.toLocaleString('en-IN'),
+      value: n(summary.attendance.inRange),
       href: `/reports?${period}`,
       change: change(summary.attendance.inRange, summary.previous.attendance),
       against: previous,
@@ -243,6 +335,60 @@ export function DashboardClient({
             summary.retention.dueInRange === 0
               ? 'Nothing came up for renewal'
               : `${summary.retention.renewedInRange} of ${summary.retention.dueInRange} due`,
+        },
+      ]
+    : [];
+
+  /*
+   * The books, for all time.
+   *
+   * Kept apart from the figures above because they answer a different
+   * question. Everything else on this screen moves with the range picker;
+   * these three do not move at all, and putting them in the same row as
+   * "Collected" would invite reading one as a subset of the other.
+   */
+  const ledgerFigures: Figure[] = canSeeMoney
+    ? [
+        {
+          label: 'Total collected',
+          value: rupees(summary.money.collectedEver),
+          href: '/finance/payments',
+          change: null,
+          against: previous,
+          note: 'Every payment ever taken',
+          tone: 'good',
+        },
+        {
+          label: 'Total spent',
+          value: rupees(summary.money.expensesEver),
+          href: '/finance/expenses',
+          change: null,
+          against: previous,
+          note: 'Every expense ever recorded',
+          higherIsBetter: false,
+        },
+        {
+          label: 'Balance',
+          value: rupees(summary.money.balance),
+          href: `/reports?${period}`,
+          change: null,
+          against: previous,
+          note: 'Collected less spent',
+          tone: Number(summary.money.balance) >= 0 ? 'good' : 'warn',
+          size: 'lead',
+        },
+        {
+          label: 'Owed to you',
+          value: rupees(summary.money.outstanding),
+          href: '/members?filter=unpaid',
+          change: null,
+          against: previous,
+          note:
+            summary.members.owing === 0
+              ? 'Nobody owes anything'
+              : `${n(summary.members.owing)} ${summary.members.owing === 1 ? 'member' : 'members'}`,
+          tone: Number(summary.money.outstanding) > 0 ? 'warn' : 'default',
+          higherIsBetter: false,
         },
       ]
     : [];
@@ -390,24 +536,39 @@ export function DashboardClient({
       )}
 
       <div className="order-4 lg:order-3">
+        <Section title="Today" href="/attendance/today" />
+        <Figures figures={todayFigures} busy={busy} />
+      </div>
+
+      <div className="order-5 lg:order-4">
         <Section title="Needs you today" />
         <NeedsYou items={items} />
       </div>
 
-      <div className="order-5 lg:order-4">
+      <div className="order-6 lg:order-5">
+        <Section title="Worth a message" href="/members" />
+        <Figures figures={reachFigures} busy={busy} />
+      </div>
+
+      <div className="order-7 lg:order-6">
         <Section title="Members" href="/members" />
         <Figures figures={figures} busy={busy} />
       </div>
 
       {canSeeMoney && (
-        <div className="order-6 lg:order-5">
+        <div className="order-8 lg:order-7">
           <Section title="Money" href={`/reports?${period}`} />
           <Figures figures={moneyFigures} busy={busy} />
+
+          <p className="mb-2 mt-5 text-sm font-semibold uppercase tracking-wide text-ink-subtle">
+            All time
+          </p>
+          <Figures figures={ledgerFigures} busy={busy} />
         </div>
       )}
 
       {quickActions.length > 0 && (
-        <nav aria-label="Quick actions" className="order-3 lg:order-6">
+        <nav aria-label="Quick actions" className="order-3 lg:order-8">
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {quickActions.map((action) => (
               <li key={action.href}>
@@ -424,7 +585,7 @@ export function DashboardClient({
         </nav>
       )}
 
-      <div className="order-7">
+      <div className="order-9">
         <TrendChart
           revenue={charts.revenue}
           attendance={charts.attendance}
@@ -433,7 +594,7 @@ export function DashboardClient({
         />
       </div>
 
-      <div className="order-8">
+      <div className="order-10">
         <CallList lists={callLists} canCollect={canCollect} gymName={gymName} />
       </div>
     </div>
