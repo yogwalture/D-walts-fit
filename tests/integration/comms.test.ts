@@ -140,7 +140,11 @@ describe('credential encryption', () => {
   it('refuses a ciphertext somebody edited', () => {
     const stored = encryptSecret('secret-value');
     const [version, iv, tag, body] = stored.split('.');
-    const tampered = [version, iv, tag, `${body!.slice(0, -2)}AA`].join('.');
+    // Flip the last character rather than overwriting it with a constant:
+    // overwriting rewrites it to what it already was about once in 5,000 runs,
+    // leaving the ciphertext intact and the test failing for no reason.
+    const last = body!.slice(-1);
+    const tampered = [version, iv, tag, body!.slice(0, -1) + (last === 'A' ? 'B' : 'A')].join('.');
     // GCM authenticates as well as encrypts, so this throws rather than
     // yielding plausible rubbish.
     expect(() => decryptSecret(tampered)).toThrow();
