@@ -505,6 +505,7 @@ model Organization {
   files              FileObject[]
   dataRequests       DataRequest[]
 
+  referrals           Referral[]
   @@index([status])
   @@index([deletedAt])
   @@map("organizations")
@@ -974,6 +975,8 @@ model Member {
   videoProgress      VideoProgress[]
   trainerAssignments TrainerAssignment[]
 
+  referralsMade      Referral[] @relation("ReferralsMade")
+  referralReceived   Referral[] @relation("ReferralReceived")
   @@unique([organizationId, memberCode])
   @@index([organizationId, status])
   @@index([organizationId, branchId, status])
@@ -1096,6 +1099,7 @@ model Lead {
   activities      LeadActivity[]
   trialBookings   TrialBooking[]
 
+  referrals        Referral[]
   @@index([organizationId, status])
   @@index([organizationId, nextFollowUpAt])
   @@index([organizationId, assignedToOrgUserId, status])
@@ -2251,6 +2255,70 @@ model MemberDietAssignment {
 
   @@index([organizationId, memberId, status])
   @@map("member_diet_assignments")
+}
+
+enum ReferralStatus {
+  /// Named, not yet walked in.
+  PENDING
+  /// They joined. The referrer has earned something.
+  JOINED
+  /// The gym has given the referrer their reward.
+  REWARDED
+  /// They decided against it.
+  LOST
+}
+
+/// A member telling the gym about somebody who might join.
+///
+/// Rides the normal enquiry pipeline rather than sitting beside it: a
+/// referral creates a Lead, so it shows up in the follow-up list with every
+/// other enquiry and reception does not have to remember a second place to
+/// look. What this table adds is the one thing a Lead cannot say -- who sent
+/// them -- and what the gym gave for it.
+model Referral {
+  id               String  @id @default(uuid(7)) @db.Uuid
+  organizationId   String  @db.Uuid
+  referrerMemberId String  @db.Uuid
+
+  /// The enquiry this created.
+  leadId           String? @db.Uuid
+  /// Set when the friend actually becomes a member.
+  referredMemberId String? @db.Uuid
+
+  friendName  String
+  friendPhone String
+
+  status   ReferralStatus @default(PENDING)
+  joinedAt DateTime?      @db.Timestamptz(3)
+
+  /// What the gym actually gave, recorded when it gave it.
+  ///
+  /// Days on the referrer's own membership rather than a points balance. A
+  /// coin a gym issues is a debt it owes and has to honour later, and a
+  /// balance nobody can redeem is worse than no scheme at all. Days are
+  /// redeemed the moment they are granted, and the member sees them on
+  /// their own expiry date.
+  rewardDays Int?
+  rewardNote String?
+  rewardedAt DateTime? @db.Timestamptz(3)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  referrerMember Member       @relation("ReferralsMade", fields: [referrerMemberId], references: [id], onDelete: Cascade)
+  referredMember Member?      @relation("ReferralReceived", fields: [referredMemberId], references: [id], onDelete: SetNull)
+  lead           Lead?        @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  /// One member cannot refer the same phone number twice.
+  ///
+  /// Without this the reward is a tap: name the same friend ten times, be
+  /// granted ten lots of free days. The database refuses, rather than the
+  /// service having to remember to.
+  @@unique([organizationId, referrerMemberId, friendPhone])
+  @@index([organizationId, status])
+  @@index([organizationId, referrerMemberId])
+  @@map("referrals")
 }
 
 /// Stored only when a PROGRESS_PHOTOS consent row exists for the member.
