@@ -517,6 +517,17 @@ const TABLES: TableSpec[] = [
     orderBy: { startDate: 'asc' },
   },
   {
+    name: 'referrals',
+    describes: 'Who your members sent you, and what you gave them for it',
+    model: 'referral',
+    columns: [
+      'referrerMemberId', 'leadId', 'referredMemberId', 'friendName',
+      'friendPhone', 'status', 'joinedAt', 'rewardDays', 'rewardNote',
+      'rewardedAt', 'createdAt',
+    ],
+    orderBy: { createdAt: 'asc' },
+  },
+  {
     name: 'workout-logs',
     describes: 'Every session your members logged: what they lifted, and how hard it felt',
     model: 'workoutLog',
