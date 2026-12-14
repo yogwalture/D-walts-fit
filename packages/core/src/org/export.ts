@@ -481,6 +481,42 @@ const TABLES: TableSpec[] = [
     orderBy: { startDate: 'asc' },
   },
   {
+    name: 'diet-plans',
+    describes: 'Diet plans your trainers wrote',
+    model: 'dietPlan',
+    columns: [
+      'name', 'description', 'goal', 'dailyCalories', 'proteinGrams', 'carbsGrams',
+      'fatGrams', 'notes', 'isTemplate', 'isActive', 'createdByOrgUserId',
+      'createdAt', 'deletedAt',
+    ],
+    orderBy: { name: 'asc' },
+  },
+  {
+    name: 'diet-plan-meals',
+    describes: 'The meals inside each diet plan',
+    model: 'dietPlanMeal',
+    columns: ['dietPlanId', 'mealIndex', 'label', 'timing', 'notes'],
+  },
+  {
+    name: 'diet-plan-foods',
+    describes: 'What to eat at each meal, with any counts your trainer kept',
+    model: 'dietPlanItem',
+    columns: [
+      'dietPlanMealId', 'position', 'foodName', 'quantity', 'calories',
+      'proteinGrams', 'carbsGrams', 'fatGrams', 'notes',
+    ],
+  },
+  {
+    name: 'diet-assignments',
+    describes: 'Which member followed which diet, and when',
+    model: 'memberDietAssignment',
+    columns: [
+      'memberId', 'dietPlanId', 'assignedByOrgUserId', 'startDate',
+      'endDate', 'status', 'notes', 'createdAt',
+    ],
+    orderBy: { startDate: 'asc' },
+  },
+  {
     name: 'workout-logs',
     describes: 'Every session your members logged: what they lifted, and how hard it felt',
     model: 'workoutLog',
