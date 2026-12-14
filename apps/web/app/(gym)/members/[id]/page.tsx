@@ -6,6 +6,7 @@ import {
   listDietPlans,
   listMeasurements,
   listMemberDietAssignments,
+  listReferrals,
   listTrainers,
 } from '@gym/core';
 import { requireActor, holds } from '@/lib/current-session';
@@ -27,6 +28,7 @@ import { TakePaymentPanel } from './payment-panel';
 import { MeasurementsPanel } from './measurements-panel';
 import { TrialPanel } from './trial-panel';
 import { DietPanel } from './diet-panel';
+import { ReferralPanel } from './referral-panel';
 
 export const metadata: Metadata = { title: 'Member' };
 export const dynamic = 'force-dynamic';
@@ -52,7 +54,16 @@ export default async function MemberPage({
 
   const member = await getMember(ctx, actor.permissions, id);
 
-  const [plans, attendance, payments, trainers, measurements, dietAssignments, dietPlans] =
+  const [
+    plans,
+    attendance,
+    payments,
+    trainers,
+    measurements,
+    dietAssignments,
+    dietPlans,
+    referrals,
+  ] =
     await Promise.all([
     holds(session, 'memberships.subscription.create')
       ? withTenant(ctx, (tx) =>
@@ -103,6 +114,9 @@ export default async function MemberPage({
     holds(session, 'fitness.diet.assign')
       ? listDietPlans(ctx, actor.permissions)
       : Promise.resolve([]),
+    holds(session, 'crm.referral.read')
+      ? listReferrals(ctx, actor.permissions, { referrerMemberId: id, pageSize: 50 })
+      : Promise.resolve(null),
   ]);
 
   const name = [member.firstName, member.lastName].filter(Boolean).join(' ');
@@ -266,6 +280,21 @@ export default async function MemberPage({
           assignments={dietAssignments}
           plans={dietPlans.map((plan) => ({ id: plan.id, name: plan.name }))}
           canAssign={holds(session, 'fitness.diet.assign')}
+        />
+      )}
+
+      {referrals && (
+        <ReferralPanel
+          memberId={id}
+          memberName={member.firstName}
+          referrals={referrals.rows.map((row) => ({
+            id: row.id,
+            friendName: row.friendName,
+            friendPhone: row.friendPhone,
+            status: row.status,
+            rewardDays: row.rewardDays,
+          }))}
+          canRecord={holds(session, 'crm.referral.create')}
         />
       )}
 
