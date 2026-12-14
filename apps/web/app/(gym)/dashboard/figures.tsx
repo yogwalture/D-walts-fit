@@ -47,11 +47,25 @@ export function Figures({
   busy: boolean;
   columns?: 2 | 3 | 4;
 }) {
+  /*
+   * Two across on a phone, always.
+   *
+   * These read `sm:grid-cols-2` and `sm:grid-cols-3`, which set no base
+   * column count -- so below 640px every section fell back to one tile per
+   * row. On a 390px phone that is one figure per screenful of scrolling:
+   * an owner checking the till before opening up had to scroll past six
+   * full-width cards to reach it, and most never did. The figures were
+   * there and nobody saw them.
+   *
+   * Two is the floor rather than three because these tiles carry money,
+   * and a third of a phone's width cannot hold "₹1,52,000" at a size worth
+   * reading. Three and four arrive when the screen can pay for them.
+   */
   const grid =
     columns === 2
-      ? 'sm:grid-cols-2'
+      ? 'grid-cols-2'
       : columns === 3
-        ? 'sm:grid-cols-3'
+        ? 'grid-cols-2 sm:grid-cols-3'
         : 'grid-cols-2 lg:grid-cols-4';
 
   return (

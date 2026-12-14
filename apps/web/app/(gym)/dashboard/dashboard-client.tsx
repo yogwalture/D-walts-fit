@@ -255,6 +255,27 @@ export function DashboardClient({
       note: 'In the last seven days',
       tone: summary.members.expiredLast7Days > 0 ? 'warn' : 'default',
     },
+    {
+      // The dashboard counted follow-ups due today and never said how many
+      // enquiries were open at all, which is the figure that says whether
+      // there is anything to follow up on next week.
+      label: 'Open enquiries',
+      value: n(summary.leads.open),
+      href: '/crm/leads?filter=open',
+      change: null,
+      against: previous,
+      note: 'Not yet decided',
+    },
+    {
+      label: 'Owed by',
+      value: n(summary.members.owing),
+      href: '/members?filter=unpaid',
+      change: null,
+      against: previous,
+      note:
+        summary.members.owing === 1 ? 'member who owes money' : 'members who owe money',
+      tone: summary.members.owing > 0 ? 'warn' : 'default',
+    },
   ];
 
   const figures: Figure[] = [
@@ -264,8 +285,32 @@ export function DashboardClient({
       href: '/members?filter=active',
       change: null,
       against: previous,
-      note: `${n(summary.members.total)} on the books`,
+      note:
+        summary.members.total > 0
+          ? `${Math.round((summary.members.active / summary.members.total) * 100)}% of everyone on the books`
+          : 'Nobody on the books yet',
       size: 'lead',
+    },
+    {
+      label: 'On the books',
+      value: n(summary.members.total),
+      href: '/members',
+      change: null,
+      against: previous,
+      note: 'Everyone ever registered',
+    },
+    {
+      label: 'Lapsed',
+      value: n(summary.members.expired),
+      href: '/members?filter=expired',
+      change: null,
+      against: previous,
+      // Everyone whose membership has run out, not only the recent ones --
+      // "Just lapsed" above counts the last seven days, which is the window
+      // where a call still works. This is the whole backlog, which is a
+      // different question: how much of the gym has quietly drifted off.
+      note: 'Membership run out',
+      tone: summary.members.expired > 0 ? 'warn' : 'default',
     },
     {
       label: 'Expiring',
