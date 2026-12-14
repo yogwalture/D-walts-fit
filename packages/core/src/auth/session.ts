@@ -114,6 +114,7 @@ interface TenantContextRow {
     displayName: string | null;
     primaryColor: string | null;
     accentColor: string | null;
+    logoUpdatedAt: Date | string | null;
   } | null;
   member: {
     id: string;
@@ -182,7 +183,8 @@ async function readTenantContext(
 
         (SELECT row_to_json(x) FROM (
             SELECT org."id", org."name", org."slug", org."status",
-                   br."displayName", br."primaryColor", br."accentColor"
+                   br."displayName", br."primaryColor", br."accentColor",
+                   br."logoUpdatedAt"
               FROM organizations org
               LEFT JOIN org_branding br ON br."organizationId" = org."id"
              WHERE org."id" = ${organizationId}::uuid
@@ -383,8 +385,13 @@ export async function resolveSession(
         status: resolved.organization!.status,
         branding: {
           displayName: resolved.organization!.displayName ?? null,
-          primaryColor: resolved.organization!.primaryColor ?? '#0F172A',
-          accentColor: resolved.organization!.accentColor ?? '#16A34A',
+          primaryColor: resolved.organization!.primaryColor ?? '#0B0807',
+          accentColor: resolved.organization!.accentColor ?? '#BF0F0B',
+          // Only when it changed, never the image itself: this query runs on
+          // every request and the bytes have no business in it.
+          logoUpdatedAt: resolved.organization!.logoUpdatedAt
+            ? new Date(resolved.organization!.logoUpdatedAt).toISOString()
+            : null,
         },
       },
       role: { key: resolved.role_key!, name: resolved.role_name! },
