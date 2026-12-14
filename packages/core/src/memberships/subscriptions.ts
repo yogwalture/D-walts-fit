@@ -1086,3 +1086,159 @@ export async function listSubscriptions(
     };
   });
 }
+
+// ------------------------------------------------------------ free trials ---
+
+export interface StartDemoInput {
+  memberId: string;
+  /** The plan the trial is a taste of, so the member sees what they would buy. */
+  planId: string;
+  /** How long the trial runs. Defaults to seven days. */
+  days?: number;
+  branchId?: string;
+  notes?: string;
+}
+
+/**
+ * A free trial.
+ *
+ * Deliberately not `sellMembership` with a price of zero.
+ *
+ * Selling raises a tax invoice, and invoice numbers come from a gapless
+ * per-year sequence because GST requires one. Running a trial through that
+ * path would mint a ₹0 tax invoice for something nobody bought and burn a
+ * serial number out of a sequence an accountant has to be able to explain.
+ * Give somebody twenty trials in a month and the gym's invoice book has
+ * twenty entries in it that correspond to no sale.
+ *
+ * So a trial writes a subscription and nothing else financial. It carries
+ * `isDemo`, its money columns are zero, and it adds nothing to what the
+ * member owes. It is ACTIVE because the person really can walk in and
+ * train — which is the whole point — so every check-in and access rule
+ * keeps treating them as a member without knowing trials exist.
+ */
+export async function startDemoMembership(
+  ctx: SubscriptionContext,
+  permissions: ResolvedPermissions,
+  input: StartDemoInput,
+  meta: { ipAddress?: string; userAgent?: string } = {},
+): Promise<{ subscriptionId: string; startDate: Date; endDate: Date }> {
+  requirePermission(permissions, 'memberships.subscription.create');
+  if (input.branchId) assertBranchAllowed(permissions, input.branchId);
+
+  // A month-long "trial" is a free membership somebody will forget to end.
+  const days = input.days ?? 7;
+  if (!Number.isInteger(days) || days < 1 || days > 30) {
+    throw new AppError('VALIDATION_FAILED', 'A trial runs between 1 and 30 days.', [
+      { field: 'days', issue: 'Expected 1 to 30' },
+    ]);
+  }
+
+  return withTenant(ctx, async (tx) => {
+    const member = await tx.member.findFirst({
+      where: { id: input.memberId, deletedAt: null },
+      select: { id: true, firstName: true, branchId: true, membershipExpiresAt: true },
+    });
+    if (!member) throw new AppError('NOT_FOUND', 'That member was not found.');
+
+    const live = await tx.subscription.findFirst({
+      where: {
+        memberId: member.id,
+        deletedAt: null,
+        status: { in: ['ACTIVE', 'FROZEN'] },
+      },
+      select: { id: true, isDemo: true },
+    });
+
+    if (live) {
+      // Overwriting activeSubscriptionId here would detach a paid membership
+      // from the member it belongs to, and the trial's shorter end date
+      // would quietly cut their access short.
+      throw new AppError(
+        'VALIDATION_FAILED',
+        live.isDemo
+          ? 'That member is already on a trial.'
+          : 'That member already has a running membership.',
+        [{ field: 'memberId', issue: 'Already has a live membership' }],
+      );
+    }
+
+    const plan = await tx.membershipPlan.findFirst({
+      where: { id: input.planId, deletedAt: null },
+      select: { id: true, name: true },
+    });
+    if (!plan) throw new AppError('NOT_FOUND', 'That plan was not found.');
+
+    const startDate = today();
+    const endDate = addDays(startDate, days - 1);
+    const branchId = input.branchId ?? member.branchId ?? null;
+
+    const subscription = await tx.subscription.create({
+      data: {
+        organizationId: ctx.organizationId,
+        memberId: member.id,
+        planId: plan.id,
+        branchId,
+        status: 'ACTIVE',
+        isDemo: true,
+        startDate,
+        endDate,
+        graceUntil: endDate,
+        // Nothing was charged, so nothing is owed. These stay zero rather
+        // than carrying the plan's price, so no report ever counts a trial
+        // as revenue that failed to arrive.
+        listPrice: '0',
+        discountAmount: '0',
+        taxableAmount: '0',
+        taxAmount: '0',
+        totalAmount: '0',
+        paidAmount: '0',
+        createdByUserId: ctx.userId,
+      },
+      select: { id: true },
+    });
+
+    await tx.member.update({
+      where: { id: member.id },
+      data: {
+        activeSubscriptionId: subscription.id,
+        membershipExpiresAt: endDate,
+        status: 'ACTIVE',
+      },
+    });
+
+    await tx.memberTimelineEntry.create({
+      data: {
+        organizationId: ctx.organizationId,
+        memberId: member.id,
+        entryType: 'MEMBERSHIP_STARTED',
+        title: `${plan.name} — ${days}-day trial`,
+        body: [`Trial runs to ${endDate.toISOString().slice(0, 10)}`, input.notes?.trim()]
+          .filter(Boolean)
+          .join(' — '),
+        sourceType: 'Subscription',
+        sourceId: subscription.id,
+        actorUserId: ctx.userId,
+      },
+    });
+
+    await writeAudit(tx, {
+      organizationId: ctx.organizationId,
+      actorUserId: ctx.userId,
+      action: 'subscription.demo.started',
+      entityType: 'Subscription',
+      entityId: subscription.id,
+      summary: `${days}-day trial of ${plan.name} for ${member.firstName}`,
+      after: {
+        plan: plan.name,
+        days,
+        startDate: startDate.toISOString().slice(0, 10),
+        endDate: endDate.toISOString().slice(0, 10),
+      },
+      ipAddress: meta.ipAddress,
+      userAgent: meta.userAgent,
+    });
+
+    return { subscriptionId: subscription.id, startDate, endDate };
+  });
+}
