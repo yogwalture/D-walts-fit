@@ -54,7 +54,7 @@ export function LeadFilters({ filter, search }: { filter: string; search: string
               onClick={() => startTransition(() => router.replace(`/crm/leads?${query}`))}
               className={
                 active
-                  ? 'rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-white'
+                  ? 'rounded-control bg-accent px-3 py-1.5 text-sm font-medium text-accent-ink'
                   : 'rounded-control border border-line px-3 py-1.5 text-sm font-medium text-ink-muted hover:bg-canvas'
               }
             >
