@@ -73,6 +73,28 @@ export interface CreateLeadInput {
 }
 
 /**
+ * When to chase an enquiry next.
+ *
+ * Takes the date part of whatever it is given, so a caller passing a full
+ * timestamp — which the field name invites — gets the right day instead of
+ * "2026-12-12T06:00:00.000ZT09:00:00Z", which is an Invalid Date and
+ * surfaces as an unreadable database error three layers down.
+ *
+ * Defaults to tomorrow rather than nothing: an enquiry with no next date is
+ * the one that gets forgotten.
+ */
+function followUpDate(value: string | undefined): Date {
+  const tomorrow = new Date(Date.now() + 86_400_000);
+  if (!value) return tomorrow;
+
+  const day = value.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return tomorrow;
+
+  const at = new Date(`${day}T09:00:00Z`);
+  return Number.isNaN(at.getTime()) ? tomorrow : at;
+}
+
+/**
  * Records an enquiry.
  *
  * A duplicate phone number is reported rather than blocked, the same way it
@@ -142,9 +164,7 @@ export async function createLead(
         assignedToOrgUserId: input.assignedToOrgUserId ?? null,
         // Default to tomorrow rather than nothing: an enquiry with no next
         // date is the one that gets forgotten.
-        nextFollowUpAt: input.nextFollowUpAt
-          ? new Date(`${input.nextFollowUpAt}T09:00:00Z`)
-          : new Date(Date.now() + 86_400_000),
+        nextFollowUpAt: followUpDate(input.nextFollowUpAt),
         notes: input.notes?.trim().slice(0, 2000) || null,
         createdByUserId: ctx.userId,
       },
