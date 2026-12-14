@@ -693,6 +693,20 @@ export async function convertLead(
       },
     });
 
+    // If somebody referred this enquiry, their referral has now earned
+    // something. Flipping it here rather than asking reception to remember
+    // is the whole point: a reward that depends on a second manual step is
+    // a reward that gets argued about later. The reward itself is still a
+    // deliberate act — see grantReferralReward.
+    await tx.referral.updateMany({
+      where: { leadId: lead.id, status: 'PENDING' },
+      data: {
+        status: 'JOINED',
+        referredMemberId: member.id,
+        joinedAt: new Date(),
+      },
+    });
+
     await writeAudit(tx, {
       organizationId: ctx.organizationId,
       actorUserId: ctx.userId,
