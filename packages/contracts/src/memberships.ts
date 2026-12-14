@@ -172,3 +172,17 @@ export const subscriptionListQuery = pageQuery.extend({
 export type CreatePlanInput = z.infer<typeof createPlanInput>;
 export type SellMembershipInput = z.infer<typeof sellMembershipInput>;
 export type PaymentMethod = z.infer<typeof paymentMethod>;
+
+/**
+ * Starting a free trial.
+ *
+ * Capped at 30 days in the schema as well as the service: a "trial" longer
+ * than a month is a free membership that somebody will forget to end.
+ */
+export const startDemoInput = z.object({
+  memberId: uuid,
+  planId: uuid,
+  days: z.coerce.number().int().min(1).max(30).optional(),
+  branchId: uuid.optional(),
+  notes: z.string().trim().max(500).optional(),
+});

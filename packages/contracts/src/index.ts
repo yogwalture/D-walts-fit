@@ -13,3 +13,6 @@ export * from './comms';
 export * from './portal';
 export * from './billing';
 export * from './payroll';
+export * from './fitness';
+export * from './diet';
+export * from './notifications';
