@@ -1,6 +1,6 @@
 import { withTenant } from '@gym/db';
 import { requirePermission, type ResolvedPermissions } from '../rbac/engine';
-import { addDays, businessDay, businessDayRange, startOfDay } from '../shared/dates';
+import { addDays, businessDay, businessDayRange, isoDay, startOfDay } from '../shared/dates';
 import { toPaise, toRupees } from '../shared/money';
 
 /**
@@ -122,6 +122,22 @@ export interface DashboardSummary {
     expiringIn7Days: number;
     newInRange: number;
     inactive30Days: number;
+    /**
+     * Lapsed within the last week.
+     *
+     * Separate from `expired`, which is everyone who ever lapsed. The last
+     * seven days is the window where a phone call still works, because the
+     * member has not yet joined somewhere else or stopped thinking of
+     * themselves as someone who goes to the gym.
+     */
+    expiredLast7Days: number;
+    /** Joined today, whatever range is selected. */
+    joinedToday: number;
+    /** How many people owe money — not how much, which is money.outstanding. */
+    owing: number;
+    birthdaysToday: number;
+    /** Members whose joining date falls on today's day and month, in an earlier year. */
+    anniversariesToday: number;
   };
   attendance: { today: number; inRange: number; averagePerDay: number };
   money: {
@@ -129,9 +145,24 @@ export interface DashboardSummary {
     outstanding: string;
     expensesInRange: string;
     netInRange: string;
+    /** Today, whatever range is selected: what is in the till. */
+    collectedToday: string;
+    /** Every captured payment and every expense, for all time. */
+    collectedEver: string;
+    expensesEver: string;
+    /** collectedEver less expensesEver. */
+    balance: string;
   };
-  leads: { open: number; newInRange: number; convertedInRange: number; conversionRate: number };
-  retention: { renewalRate: number; renewedInRange: number; dueInRange: number };
+  /** Free trials, which are memberships that were given rather than sold. */
+  memberships: { demosActive: number };
+  leads: {
+    open: number;
+    newInRange: number;
+    convertedInRange: number;
+    conversionRate: number;
+    followUpsToday: number;
+  };
+  retention: { renewalRate: number; renewedInRange: number; dueInRange: number; renewedToday: number };
   /**
    * The same length of time immediately before the chosen range.
    *
@@ -183,6 +214,17 @@ interface SummaryRow {
   prev_expenses: string;
   prev_attendance: string;
   prev_new_members: string;
+  joined_today: string;
+  collected_today: string;
+  renewals_today: string;
+  collected_ever: string;
+  expenses_ever: string;
+  expired_last7: string;
+  demos_active: string;
+  birthdays_today: string;
+  anniversaries_today: string;
+  followups_today: string;
+  owing_count: string;
 }
 
 /**
@@ -200,8 +242,6 @@ function previousLabel(days: number): string {
   if (days >= 330) return 'the year before';
   return 'the same stretch before';
 }
-
-const isoDay = (day: Date): string => day.toISOString().slice(0, 10);
 
 /**
  * Every figure on the dashboard, in ONE round trip.
@@ -253,6 +293,28 @@ export async function getDashboardSummary(
   const prevTo = isoDay(previousTo);
   const quietSince = addDays(todayLocal, -30);
   const branchId = options.branchId ?? null;
+
+  // Today in its own right. Several figures a gym looks at first — what is in
+  // the till, who walked in, whose birthday it is — mean today regardless of
+  // which range the owner has selected above them.
+  const todayWindow = businessDayRange('Asia/Kolkata', noonOn(todayLocal));
+  const lapsedFrom = isoDay(addDays(todayLocal, -7));
+  const yesterday = isoDay(addDays(todayLocal, -1));
+
+  // 'MM-DD', so a birthday matches on day and month and ignores the year.
+  const todayMonthDay = today.slice(5);
+
+  /*
+   * Someone born on 29 February has a birthday in one year out of four.
+   *
+   * Matching on month and day alone would mean the gym never wished them a
+   * happy birthday in the other three. On a non-leap 28 February their
+   * birthday is included here, which is the convention most of the world
+   * uses and, more to the point, is better than silence.
+   */
+  const year = todayLocal.getUTCFullYear();
+  const isLeapYear = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const showsLeapDayBirthdays = todayMonthDay === '02-28' && !isLeapYear;
 
   return withTenant(ctx, async (tx) => {
     const [row] = await tx.$queryRaw<SummaryRow[]>`
@@ -378,7 +440,80 @@ export async function getDashboardSummary(
           WHERE m."deletedAt" IS NULL
             AND m."joiningDate" BETWEEN ${prevFrom}::date AND ${prevTo}::date
             AND (${branchId}::uuid IS NULL OR m."branchId" = ${branchId}::uuid)
-        )::text AS prev_new_members`;
+        )::text AS prev_new_members,
+
+        (SELECT COUNT(*) FROM members m
+          WHERE m."deletedAt" IS NULL
+            AND m."joiningDate" = ${today}::date
+            AND (${branchId}::uuid IS NULL OR m."branchId" = ${branchId}::uuid)
+        )::text AS joined_today,
+
+        (SELECT COALESCE(SUM(p."amount"), 0) FROM payments p
+          WHERE p."status" = 'CAPTURED'
+            AND p."receivedAt" >= ${todayWindow.start}
+            AND p."receivedAt" < ${todayWindow.end}
+            AND (${branchId}::uuid IS NULL OR p."branchId" = ${branchId}::uuid)
+        )::text AS collected_today,
+
+        (SELECT COUNT(*) FROM subscription_events se
+          WHERE se."eventType" = 'RENEWED'
+            AND se."createdAt" >= ${todayWindow.start}
+            AND se."createdAt" < ${todayWindow.end}
+        )::text AS renewals_today,
+
+        (SELECT COALESCE(SUM(p."amount"), 0) FROM payments p
+          WHERE p."status" = 'CAPTURED'
+            AND (${branchId}::uuid IS NULL OR p."branchId" = ${branchId}::uuid)
+        )::text AS collected_ever,
+
+        (SELECT COALESCE(SUM(e."totalAmount"), 0) FROM expenses e
+          WHERE e."deletedAt" IS NULL
+            AND (${branchId}::uuid IS NULL OR e."branchId" = ${branchId}::uuid)
+        )::text AS expenses_ever,
+
+        (SELECT COUNT(*) FROM members m
+          WHERE m."deletedAt" IS NULL
+            AND m."membershipExpiresAt" BETWEEN ${lapsedFrom}::date AND ${yesterday}::date
+            AND (${branchId}::uuid IS NULL OR m."branchId" = ${branchId}::uuid)
+        )::text AS expired_last7,
+
+        (SELECT COUNT(*) FROM subscriptions s
+          WHERE s."deletedAt" IS NULL
+            AND s."isDemo"
+            AND s."status" = 'ACTIVE'
+            AND (${branchId}::uuid IS NULL OR s."branchId" = ${branchId}::uuid)
+        )::text AS demos_active,
+
+        (SELECT COUNT(*) FROM members m
+          WHERE m."deletedAt" IS NULL
+            AND m."dateOfBirth" IS NOT NULL
+            AND (
+              to_char(m."dateOfBirth", 'MM-DD') = ${todayMonthDay}
+              OR (${showsLeapDayBirthdays}::boolean AND to_char(m."dateOfBirth", 'MM-DD') = '02-29')
+            )
+            AND (${branchId}::uuid IS NULL OR m."branchId" = ${branchId}::uuid)
+        )::text AS birthdays_today,
+
+        (SELECT COUNT(*) FROM members m
+          WHERE m."deletedAt" IS NULL
+            AND m."joiningDate" < ${today}::date
+            AND to_char(m."joiningDate", 'MM-DD') = ${todayMonthDay}
+            AND (${branchId}::uuid IS NULL OR m."branchId" = ${branchId}::uuid)
+        )::text AS anniversaries_today,
+
+        (SELECT COUNT(*) FROM leads l
+          WHERE l."deletedAt" IS NULL
+            AND l."status" NOT IN ('CONVERTED', 'LOST')
+            AND l."nextFollowUpAt" >= ${todayWindow.start}
+            AND l."nextFollowUpAt" < ${todayWindow.end}
+            AND (${branchId}::uuid IS NULL OR l."branchId" = ${branchId}::uuid)
+        )::text AS followups_today,
+
+        (SELECT COUNT(*) FROM members m
+          WHERE m."deletedAt" IS NULL
+            AND m."outstandingAmount" > 0
+            AND (${branchId}::uuid IS NULL OR m."branchId" = ${branchId}::uuid)
+        )::text AS owing_count`;
 
     // A SELECT of scalar subqueries always returns exactly one row. The
     // guard is for the type system, and for the day somebody edits the
@@ -388,6 +523,8 @@ export async function getDashboardSummary(
     const count = (value: string | null | undefined): number => Number(value ?? 0);
     const collectedPaise = toPaise(row.collected);
     const expensesPaise = toPaise(row.expenses);
+    const everCollectedPaise = toPaise(row.collected_ever);
+    const everExpensesPaise = toPaise(row.expenses_ever);
 
     const newLeads = count(row.new_leads);
     const convertedLeads = count(row.converted_leads);
@@ -404,6 +541,11 @@ export async function getDashboardSummary(
         expiringIn7Days: count(row.expiring_soon),
         newInRange: count(row.new_in_range),
         inactive30Days: count(row.inactive30),
+        expiredLast7Days: count(row.expired_last7),
+        joinedToday: count(row.joined_today),
+        owing: count(row.owing_count),
+        birthdaysToday: count(row.birthdays_today),
+        anniversariesToday: count(row.anniversaries_today),
       },
       attendance: {
         today: count(row.attendance_today),
@@ -415,17 +557,24 @@ export async function getDashboardSummary(
         outstanding: toRupees(toPaise(row.outstanding)),
         expensesInRange: toRupees(expensesPaise),
         netInRange: toRupees(collectedPaise - expensesPaise),
+        collectedToday: toRupees(toPaise(row.collected_today)),
+        collectedEver: toRupees(everCollectedPaise),
+        expensesEver: toRupees(everExpensesPaise),
+        balance: toRupees(everCollectedPaise - everExpensesPaise),
       },
+      memberships: { demosActive: count(row.demos_active) },
       leads: {
         open: count(row.open_leads),
         newInRange: newLeads,
         convertedInRange: convertedLeads,
         conversionRate: newLeads === 0 ? 0 : Math.round((convertedLeads / newLeads) * 100),
+        followUpsToday: count(row.followups_today),
       },
       retention: {
         renewedInRange: renewals,
         dueInRange: dueForRenewal,
         renewalRate: dueForRenewal === 0 ? 0 : Math.round((renewals / dueForRenewal) * 100),
+        renewedToday: count(row.renewals_today),
       },
       previous: {
         label: previousLabel(days),
