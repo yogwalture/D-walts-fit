@@ -9,7 +9,7 @@ import {
   type ResolvedPermissions,
 } from '../rbac/engine';
 import { allocateMemberCode } from '../shared/sequences';
-import { startOfDay, today } from '../shared/dates';
+import { isoDay, startOfDay, today } from '../shared/dates';
 
 /**
  * Member management.
@@ -231,7 +231,13 @@ export type MemberFilter =
   | 'expiring'
   | 'expired'
   | 'inactive'
-  | 'unpaid';
+  | 'unpaid'
+  /** Lapsed in the last seven days — the window where a phone call still works. */
+  | 'lapsed'
+  /** On a free trial right now. */
+  | 'demo'
+  | 'birthday'
+  | 'anniversary';
 
 export interface ListMembersOptions {
   page?: number;
@@ -271,6 +277,8 @@ export async function listMembers(
   const scope = scopeOf(permissions, 'members.member.read');
   const now = today();
   const inSevenDays = new Date(now.getTime() + 7 * 86_400_000);
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 86_400_000);
+  const yesterday = new Date(now.getTime() - 86_400_000);
 
   return withTenant(ctx, async (tx) => {
     // A trainer sees their own members. Not "sees all and we hide the rest
@@ -282,6 +290,44 @@ export async function listMembers(
           ? { branchId: branchFilter(permissions, 'members.member.read') }
           : {};
 
+    /*
+     * Birthdays and joining anniversaries match on day and month and ignore
+     * the year, which Prisma's query builder cannot express. The ids are
+     * resolved in SQL first and the normal listing then runs against them,
+     * so paging, sorting, search and the scope filter above all still apply
+     * rather than being reimplemented for two filters.
+     *
+     * The list is small by construction — one day out of three hundred and
+     * sixty-five of one gym's members — so an IN clause is the right shape.
+     */
+    let dayMatchIds: string[] | null = null;
+    if (options.filter === 'birthday' || options.filter === 'anniversary') {
+      const monthDay = isoDay(now).slice(5);
+      const year = now.getUTCFullYear();
+      const isLeapYear = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+      const showsLeapDayBirthdays = monthDay === '02-28' && !isLeapYear;
+
+      const found =
+        options.filter === 'birthday'
+          ? await tx.$queryRaw<Array<{ id: string }>>`
+              SELECT id FROM members
+               WHERE "deletedAt" IS NULL
+                 AND "dateOfBirth" IS NOT NULL
+                 AND (
+                   to_char("dateOfBirth", 'MM-DD') = ${monthDay}
+                   OR (${showsLeapDayBirthdays}::boolean AND to_char("dateOfBirth", 'MM-DD') = '02-29')
+                 )
+               LIMIT 2000`
+          : await tx.$queryRaw<Array<{ id: string }>>`
+              SELECT id FROM members
+               WHERE "deletedAt" IS NULL
+                 AND "joiningDate" < ${isoDay(now)}::date
+                 AND to_char("joiningDate", 'MM-DD') = ${monthDay}
+               LIMIT 2000`;
+
+      dayMatchIds = found.map((row) => row.id);
+    }
+
     const filterWhere = {
       all: {},
       active: { status: 'ACTIVE' as const, membershipExpiresAt: { gte: now } },
@@ -292,6 +338,17 @@ export async function listMembers(
       expired: { membershipExpiresAt: { lt: now } },
       inactive: { status: 'INACTIVE' as const },
       unpaid: { outstandingAmount: { gt: 0 } },
+      lapsed: { membershipExpiresAt: { gte: sevenDaysAgo, lte: yesterday } },
+      demo: {
+        subscriptions: {
+          some: { isDemo: true, status: 'ACTIVE' as const, deletedAt: null },
+        },
+      },
+      // NO_MEMBER_ID rather than an empty object: with no matches the list
+      // must come back empty, and `{ id: { in: [] } }` is what Prisma needs
+      // to mean that. An empty object would quietly list every member.
+      birthday: { id: { in: dayMatchIds ?? [] } },
+      anniversary: { id: { in: dayMatchIds ?? [] } },
     }[options.filter ?? 'all'];
 
     const where = {

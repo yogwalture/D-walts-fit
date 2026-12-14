@@ -460,6 +460,10 @@ model Organization {
   workoutPlans        WorkoutPlan[]
   workoutPlanDays     WorkoutPlanDay[]
   workoutPlanItems    WorkoutPlanItem[]
+  dietPlans           DietPlan[]
+  dietPlanMeals       DietPlanMeal[]
+  dietPlanItems       DietPlanItem[]
+  dietAssignments     MemberDietAssignment[]
   workoutAssignments  MemberWorkoutAssignment[]
   workoutLogs         WorkoutLog[]
   fitnessAssessments  FitnessAssessment[]
@@ -686,6 +690,8 @@ model OrgUser {
   trialBookings       TrialBooking[]
   classesTaught       GymClass[]
   workoutPlansCreated WorkoutPlan[]
+  dietPlansCreated    DietPlan[]
+  dietAssignments     MemberDietAssignment[]
   workoutAssignments  MemberWorkoutAssignment[]
   fitnessAssessments  FitnessAssessment[]
 
@@ -962,6 +968,7 @@ model Member {
   workoutAssignments MemberWorkoutAssignment[]
   workoutLogs        WorkoutLog[]
   assessments        FitnessAssessment[]
+  dietAssignments    MemberDietAssignment[]
   progressPhotos     ProgressPhoto[]
   classBookings      ClassBooking[]
   videoProgress      VideoProgress[]
@@ -1224,6 +1231,19 @@ model Subscription {
   endDate   DateTime           @db.Date
   /// endDate plus the plan's grace days; check-in is blocked past this.
   graceUntil DateTime?         @db.Date
+
+  /// A free trial given to a prospect, rather than a membership that was sold.
+  ///
+  /// A flag rather than a SubscriptionStatus value, deliberately. A trial
+  /// member IS active — they walk in, they scan, they use the gym — so every
+  /// status check in the product should keep treating them as active. Adding
+  /// DEMO to the enum would have made each of those checks a place to forget
+  /// about trials, and check-in is the one that matters.
+  ///
+  /// What it does change is money: a demo is never invoiced, counts toward no
+  /// collection figure, and is reported on its own so a gym can see how many
+  /// trials it is running and how many convert.
+  isDemo    Boolean            @default(false)
 
   /// Price actually agreed, which may differ from the plan's list price.
   listPrice      Decimal @db.Decimal(12, 2)
@@ -2104,6 +2124,133 @@ model FitnessAssessment {
 
   @@index([organizationId, memberId, assessedOn])
   @@map("fitness_assessments")
+}
+
+enum DietAssignmentStatus {
+  ACTIVE
+  COMPLETED
+  PAUSED
+  CANCELLED
+}
+
+/// A diet plan a trainer writes, which becomes a member's when assigned.
+///
+/// Shaped like WorkoutPlan on purpose: the same gym writes "Fat loss —
+/// vegetarian" once and gives it to forty people, and editing it changes
+/// what all forty are eating next week. Somebody who needs something
+/// different gets their own plan rather than a silent fork of the shared
+/// one.
+model DietPlan {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  name           String
+  description    String?
+  goal           String?
+
+  /// The trainer's daily targets for whoever follows this plan.
+  ///
+  /// Kept separate from the sum of the meals below, and never derived from
+  /// them. A trainer sets a target and then builds meals towards it, and on
+  /// any given plan the two will not match to the calorie. Software that
+  /// silently rewrote the target to equal the meals would be arguing with
+  /// the person who wrote the plan.
+  dailyCalories  Int?
+  proteinGrams   Decimal? @db.Decimal(6, 1)
+  carbsGrams     Decimal? @db.Decimal(6, 1)
+  fatGrams       Decimal? @db.Decimal(6, 1)
+
+  /// Free text: "no onion or garlic", "lactose intolerant", "Jain".
+  notes          String?
+
+  isTemplate Boolean @default(false)
+  isActive   Boolean @default(true)
+
+  createdByOrgUserId String? @db.Uuid
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt DateTime? @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    OrgUser?     @relation(fields: [createdByOrgUserId], references: [id], onDelete: SetNull)
+
+  meals       DietPlanMeal[]
+  assignments MemberDietAssignment[]
+
+  @@index([organizationId, isTemplate, isActive])
+  @@map("diet_plans")
+}
+
+/// One sitting in the day: breakfast, mid-morning, lunch, pre-workout.
+model DietPlanMeal {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  dietPlanId     String  @db.Uuid
+  mealIndex      Int
+  label          String
+  /// "7:30 am", "after training" — words rather than a clock value, because
+  /// half of them are relative to something the clock does not know about.
+  timing         String?
+  notes          String?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  dietPlan     DietPlan     @relation(fields: [dietPlanId], references: [id], onDelete: Cascade)
+
+  items DietPlanItem[]
+
+  @@unique([dietPlanId, mealIndex])
+  @@index([organizationId])
+  @@map("diet_plan_meals")
+}
+
+/// A single thing to eat, and what is in it.
+model DietPlanItem {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  dietPlanMealId String  @db.Uuid
+  position       Int     @default(0)
+
+  foodName String
+  /// "2 rotis", "150 g", "1 bowl" — kept as the trainer wrote it. A gym in
+  /// Chhatrapati Sambhajinagar measures in katoris and rotis, and forcing
+  /// that into grams loses the instruction the member can actually follow.
+  quantity String?
+
+  calories     Int?
+  proteinGrams Decimal? @db.Decimal(6, 1)
+  carbsGrams   Decimal? @db.Decimal(6, 1)
+  fatGrams     Decimal? @db.Decimal(6, 1)
+  notes        String?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  meal         DietPlanMeal @relation(fields: [dietPlanMealId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([dietPlanMealId, position])
+  @@map("diet_plan_items")
+}
+
+model MemberDietAssignment {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  memberId       String  @db.Uuid
+  dietPlanId     String  @db.Uuid
+  assignedByOrgUserId String? @db.Uuid
+
+  startDate DateTime             @db.Date
+  endDate   DateTime?            @db.Date
+  status    DietAssignmentStatus @default(ACTIVE)
+  notes     String?
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  dietPlan     DietPlan     @relation(fields: [dietPlanId], references: [id])
+  assignedBy   OrgUser?     @relation(fields: [assignedByOrgUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, memberId, status])
+  @@map("member_diet_assignments")
 }
 
 /// Stored only when a PROGRESS_PHOTOS consent row exists for the member.

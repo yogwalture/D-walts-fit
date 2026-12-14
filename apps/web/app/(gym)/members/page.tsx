@@ -17,7 +17,18 @@ import { MemberFilters } from './filters';
 export const metadata: Metadata = { title: 'Members' };
 export const dynamic = 'force-dynamic';
 
-const FILTERS: MemberFilter[] = ['all', 'active', 'expiring', 'expired', 'unpaid', 'inactive'];
+const FILTERS: MemberFilter[] = [
+  'all',
+  'active',
+  'expiring',
+  'expired',
+  'lapsed',
+  'unpaid',
+  'demo',
+  'inactive',
+  'birthday',
+  'anniversary',
+];
 
 /**
  * The members list.

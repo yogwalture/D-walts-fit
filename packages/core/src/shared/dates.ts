@@ -86,6 +86,15 @@ export function isOnOrAfter(a: Date, b: Date): boolean {
   return startOfDay(a).getTime() >= startOfDay(b).getTime();
 }
 
+/**
+ * A date as YYYY-MM-DD, for the date-only columns.
+ *
+ * Shared because the dashboard and the member listing both compare against
+ * date columns and both need the same string. Two copies of a date helper
+ * is how one of them ends up a day out.
+ */
+export const isoDay = (day: Date): string => day.toISOString().slice(0, 10);
+
 export function today(): Date {
   return startOfDay(new Date());
 }

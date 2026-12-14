@@ -108,7 +108,7 @@ export const updateMemberInput = createMemberInput
 
 export const memberListQuery = pageQuery.omit({ sortBy: true }).extend({
   filter: z
-    .enum(['all', 'active', 'expiring', 'expired', 'inactive', 'unpaid'])
+    .enum(['all', 'active', 'expiring', 'expired', 'inactive', 'unpaid', 'lapsed', 'demo', 'birthday', 'anniversary'])
     .default('all'),
   branchId: uuid.optional(),
   /** An organisation-user id, so a trainer's own list is one query. */

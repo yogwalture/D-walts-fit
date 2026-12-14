@@ -79,14 +79,29 @@ export function Figures({
  * the size, and the longest figures step down rather than overflow.
  */
 function valueSize(value: string, lead: boolean): string {
+  /*
+   * The thresholds come from measurement, not from taste.
+   *
+   * A tile is half the width of a 390px phone, which leaves 139px inside
+   * the padding. In this font at tabular-nums, a digit occupies about
+   * 0.56x the font size, so the widest that fits is 139 / (0.56 x n).
+   * "₹20,000" is seven characters: at 2.5rem it wants 156px and lost its
+   * last digit, which is how a till reading of ₹20,000 appeared on screen
+   * as ₹20,00.
+   *
+   * Each step below is the largest size whose worst case still lands
+   * inside 139px, with the sm: size free to be bigger because the card is.
+   */
   const n = value.length;
   if (lead) {
-    if (n > 10) return 'text-[1.5rem] sm:text-[2rem]';
-    if (n > 7) return 'text-[1.875rem] sm:text-[2.5rem]';
+    if (n > 10) return 'text-[1.25rem] sm:text-[2rem]';
+    if (n > 8) return 'text-[1.5rem] sm:text-[2.25rem]';
+    if (n > 6) return 'text-[1.875rem] sm:text-[2.5rem]';
     return 'text-[2.5rem] sm:text-[3rem]';
   }
-  if (n > 10) return 'text-[1.25rem] sm:text-[1.5rem]';
-  if (n > 7) return 'text-[1.5rem] sm:text-[1.75rem]';
+  if (n > 10) return 'text-[1.125rem] sm:text-[1.5rem]';
+  if (n > 8) return 'text-[1.25rem] sm:text-[1.75rem]';
+  if (n > 6) return 'text-[1.5rem] sm:text-[1.75rem]';
   return 'text-[1.75rem] sm:text-[2rem]';
 }
 
