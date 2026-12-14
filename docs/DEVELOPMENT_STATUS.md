@@ -430,6 +430,84 @@ Recorded because each one says something about where the bugs actually are.
 
 ## Changelog
 
+**14 December 2026 — A gym can upload its own logo**
+
+The schema has had a logoFileKey since the first migration and this
+application has no object storage, no bucket and no credentials for one, so
+nothing could ever be written to it. A logo is the one upload small enough
+not to need any of that: a few hundred kilobytes, written about once a
+year, read from behind a cache header. So it lives in the database, in its
+own column, never selected by the session query that runs on every request.
+Member documents are the same problem at a hundred times the volume and
+still wait on a real file store — this is not the precedent for those.
+
+SVG is refused, and that is a security decision rather than a limitation.
+An SVG is a document: it can carry a script, and served from this app's own
+origin that script would run with the session cookie of whoever is looking
+at it. A gym owner uploading a logo a designer sent them is in no position
+to know whether the file contains one. PNG, JPEG and WebP cannot execute
+anything, so those are what the field takes.
+
+The declared type is not trusted either. A browser will label anything
+image/png, so the first bytes are read and have to agree — and the route
+serves only from that same whitelist, with nosniff, so a browser cannot
+decide for itself that something is HTML after all.
+
+Verified against a production build: an SVG carrying a script is refused
+with the reason, an oversized file is refused, a PNG is accepted and served
+as image/png with nosniff and a 304 on revalidation, the sidebar shows it
+in place of the initial, and removing it puts the initial back. 844 tests
+pass; lint clean.
+
+One test failed on the way and was right to: the session test asserted the
+old green default. Changed to the new one rather than the other way round.
+
+**14 December 2026 — Switchable themes, and two features that were columns rather than behaviour**
+
+Two things in the schema had never been wired to anything. `org_branding`
+has carried an `accentColor` since the first migration and nothing ever
+read it onto a page, so white-label was a comment in the stylesheet. And
+nothing anywhere added the `dark` class, so the dark palette shipped two
+days ago was unreachable: the tokens existed and no browser could ever see
+them.
+
+Both are live now, as two deliberately separate choices. The COLOUR belongs
+to the gym — their brand, every member of staff sees it, stored per tenant.
+The MODE is light or dark and belongs to the person at the screen, stored
+in their browser, because two receptionists sharing a desk disagree about
+it and one of them works nights. Syncing that to the server would mean one
+of them losing the argument every time the other signs in.
+
+Six palettes rather than a free colour picker. A picker lets an owner
+choose a yellow no text can sit on. Each preset was contrast-checked in
+both modes before it was offered: the text on the accent reads at 4.5:1 or
+better and the accent reads at 3:1 against the card behind it, which is why
+the light greens and ambers are darker than a brand deck would draw them.
+The ink that sits on an accent is computed from the colour rather than
+assumed to be white — the same check that caught white failing at 3.38:1 on
+the dark-mode red.
+
+The defaults moved from the old green to the crimson, in the schema and for
+existing gyms. Only rows still holding the OLD DEFAULT were moved: a gym
+that picked green on purpose stores the same value as one that was handed
+it, and those cases cannot be told apart afterwards. The distinction could
+only be drawn today, before anybody has been shown a colour picker at all —
+a week from now that migration would be wrong.
+
+One thing nearly shipped broken. The no-flash script has to be inline in
+the head to run before the first paint, and this app sends
+`script-src 'self' 'nonce-…' 'strict-dynamic'` with no `unsafe-inline` — so
+an inline script without the nonce is refused by the browser and silently
+never runs. It would have surfaced only as a white flash on somebody else's
+phone, in the dark, which is exactly when nobody is looking for it. The
+middleware already mints a nonce per request; the script now asks for it.
+
+Verified against a production build: with the system set to dark the class
+is on before paint and the canvas is the logo's black, zero CSP refusals,
+the Appearance card offers six palettes and three modes, picking Ocean
+repaints the app and survives navigation, and restoring Crimson works. 844
+tests pass; lint clean.
+
 **14 December 2026 — The Spartans palette, and an icon for every tab**
 
 Two things Yogeshwar asked for together: the theme in his own gym's
