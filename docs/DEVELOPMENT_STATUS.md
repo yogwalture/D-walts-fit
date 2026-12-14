@@ -430,6 +430,43 @@ Recorded because each one says something about where the bugs actually are.
 
 ## Changelog
 
+**14 December 2026 — The dashboard had the figures and was hiding them**
+
+Yogeshwar sent screenshots of another gym app's dashboard and asked for the
+same. Reading them against this one turned up something better than a
+feature gap: every figure in those screenshots was already being computed
+here, in the same single SQL statement, and four of them were never put on
+screen at all — total members, everyone whose membership has lapsed, open
+enquiries, and how many members owe money. The data had been there since
+the figures work in early December.
+
+The bigger problem was the grid. The section grids read `sm:grid-cols-2`
+and `sm:grid-cols-3`, which set no base column count, so below 640px every
+section fell back to one tile per row. On a phone that is one figure per
+screenful: an owner checking the till before opening up had to scroll past
+six full-width cards to reach it, and the page ran to 9,154 device pixels.
+The figures were there and nobody saw them.
+
+Two across is now the floor on every section, three and four when the
+screen can pay for them. Two rather than three because these tiles carry
+money, and a third of a phone's width cannot hold ₹1,52,000 at a size worth
+reading.
+
+The result is 24 figures on the dashboard instead of 20, and the page is
+4,123 CSS pixels instead of what was effectively double that — the same
+information in less than half the scrolling.
+
+What was deliberately not copied is the other app's design: its tile
+chrome, its emoji icons, its colour coding and its header. Which figures a
+gym owner wants at a glance is a question about running a gym and worth
+learning from; the drawing of them is somebody else's work. These are the
+app's own cards, tokens and type.
+
+Verified against a production build at 390px and 1440px: 24 tiles, two per
+row on the phone and four on the desktop, nothing clipped, no tap target
+under 44px, zero console errors, and every new tile linking to a member or
+enquiry filter that actually exists. 844 tests pass; lint clean.
+
 **14 December 2026 — Diet plans was broken in production, and why**
 
 The 12 December deploy went green and diet plans did not work on
