@@ -105,6 +105,12 @@ const NAVIGATION: NavSection[] = [
     items: [
       { href: '/crm/leads', label: 'Enquiries', permission: 'crm.lead.read', built: true },
       {
+        href: '/crm/referrals',
+        label: 'Referrals',
+        permission: 'crm.referral.read',
+        built: true,
+      },
+      {
         href: '/communication/announcements',
         label: 'Announcements',
         permission: 'comms.campaign.create',

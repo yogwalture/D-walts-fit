@@ -40,6 +40,7 @@ export * from './billing/invoices';
 export * from './billing/expenses';
 export * from './dashboard/service';
 export * from './crm/service';
+export * from './crm/referrals';
 export * from './classes/service';
 export * from './inventory/service';
 export * from './reports/service';

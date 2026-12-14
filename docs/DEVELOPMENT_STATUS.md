@@ -1,6 +1,6 @@
 # Development status
 
-Updated: 7 December 2026
+Updated: 14 December 2026
 Phase: **9 — Hardening**
 
 This file is the single honest record of what works, what does not, and what
@@ -15,18 +15,24 @@ only when real credentials have been used and a real call has succeeded.
 | Item | Evidence |
 | --- | --- |
 | Monorepo scaffold — Turborepo, pnpm workspaces, strict TypeScript | `pnpm install` resolves; workspace packages link |
-| Data model: 92 models, 49 enums | `prisma validate` passes |
-| Initial migration | Applied to PostgreSQL 16.15; 85 tables created |
-| Row-level security migration | Applied; 82 tables with RLS enabled **and forced**, 82 policies. Regenerated from the live schema after every new table, so one cannot be left unprotected |
+| Data model: 99 models, 51 enums | `prisma validate` passes |
+| Initial migration | Applied to PostgreSQL 16.15; 100 tables now |
+| Row-level security migration | Applied; 88 tables with RLS enabled **and forced**, 100 policies. Regenerated from the live schema after every new table, so one cannot be left unprotected |
 | RLS policy generator | Reads `information_schema`, so a new table cannot be missed |
 | Three-role database separation | `gym_owner` (DDL), `gym_app` (runtime, NOBYPASSRLS), `gym_jobs` (cron, BYPASSRLS) |
 | Tenant-scoped Prisma client | Filters reads, stamps writes, throws on missing context, refuses cross-tenant payloads |
 | `withTenant` transaction wrapper | Sets `app.current_org_id`, `app.current_user_id`, `app.is_platform` transaction-locally |
-| Permission registry — 140 permissions | Seeded |
-| Seven system roles with the full matrix | Seeded: Super Admin 13, Owner 111, Manager 76, Reception 30, Trainer 25, Accountant 32, Member 17 |
+| Permission registry — 148 permissions | Seeded |
+| Seven system roles with the full matrix | Seeded: Super Admin 15, Owner 117, Manager 82, Reception 32, Trainer 28, Accountant 32, Member 17 |
 | Four SaaS plans with limits and features | Seeded |
 | Shared exercise library | 12 entries, readable by every tenant, writable by none |
 | Two demo tenants with identical data | Seeded |
+| Body measurements | Weight, height and circumferences recorded; BMI calculated server-side, never accepted from a form |
+| Free trials | A trial starts without raising an invoice or consuming an invoice number |
+| Check-in code | A gym prints one QR code; members scan it to check themselves in |
+| Diet plans | Written, assigned, and visible on the member's own page; assigning a second plan closes the first |
+| In-app announcements to members | One row per recipient, audience words matching the member list's filters |
+| Member referrals | Recorded against the referring member, ride the enquiry pipeline, and pay out as free days on the referrer's own membership — 21 tests, and the whole flow exercised in a browser |
 | **Tenant isolation suite — 40 tests** | **All passing against a real PostgreSQL** |
 | CI pipeline | Lint, typecheck, migrate, seed, isolation suite, deploy gate |
 | ESLint isolation rules | Raw client import, unpaginated `findMany`, and `$queryRawUnsafe` all fail the build |
@@ -423,6 +429,99 @@ Recorded because each one says something about where the bugs actually are.
 ---
 
 ## Changelog
+
+**14 December 2026 — Diet plans was broken in production, and why**
+
+The 12 December deploy went green and diet plans did not work on
+dwalts.com. Navigating to `/fitness/diet-plans` returned "Application
+error: a server-side exception", and the sidebar did not list the page at
+all while listing every other fitness screen.
+
+Nothing was wrong with the feature. The deploy applies migrations and runs
+the preflight, and it has never run the seed — so `fitness.diet.read`,
+`.manage` and `.assign` existed in the code and in no gym's database. The
+sidebar hides an entry whose permission the actor does not hold, and the
+permission guard throws inside a server component, which Next renders as
+that message. Announcements and the check-in code survived the same deploy
+only because they reuse permissions that already existed.
+
+Referrals would have landed exactly the same way, with three more new keys.
+
+So the permission registry now travels as a migration, which does run on
+deploy. That is the decision the shared exercise library already made, for
+the same reason: reference data is part of the product, not of a
+developer's machine. The migration is additive and idempotent — it inserts,
+never deletes, every statement is `ON CONFLICT DO NOTHING`, and grants are
+written only against system roles (`organizationId IS NULL`), so a gym that
+has built its own roles keeps them untouched. The rows were read back out of
+a freshly seeded database rather than retyped, so they agree with the seed.
+
+Verified by deleting all six keys and all seventeen grants from a local
+database, replaying the migration, and diffing the result against the seed's
+own state: an exact match on all seventeen. Then running it a second time to
+confirm six permissions, seventeen grants and zero duplicates — because a
+database somebody seeded by hand must not gain a duplicate row.
+
+One thing this does not fix: the next new permission needs the same
+treatment, because the deploy still does not seed. The proper repair is a
+seed step in the deploy job, which is written and sitting unshipped — this
+session cannot modify `.github/workflows/`.
+
+**14 December 2026 — Referrals, and why the reward is days rather than coins**
+
+Nearly every gym here already runs a referral scheme and nearly none of them
+can tell you whether it works, because the whole thing lives in a reception
+diary: a member says "my brother is coming on Saturday", nobody writes it
+down, the brother joins, and three weeks later the member asks about the
+free month they were promised and there is no record either way. That
+argument is why schemes get quietly dropped.
+
+Three decisions shape what was built.
+
+A referral rides the normal enquiry pipeline rather than sitting beside it.
+Recording one creates a Lead with source `REFERRAL`, so the named friend
+appears in the follow-up list beside every other enquiry and reception does
+not have to remember a second place to look. What the new table adds is the
+one thing a Lead cannot express — who sent them — and what the gym gave for
+it. Converting that lead flips the referral to "reward due" automatically,
+because a reward that depends on a second manual step is a reward that gets
+argued about later.
+
+The reward is days on the referrer's own membership, not a points balance.
+A coin a gym issues is a debt it owes and has to honour later, and a balance
+nobody can redeem is worse than no scheme at all. Days are redeemed the
+moment they are granted and the member sees them on their own expiry date.
+The grant and the record of having granted it happen in one transaction — a
+gym that has given the days but has no record of it will give them again
+when the member asks. That meant splitting `extendSubscription` into an
+in-transaction half so the reward path could reuse it rather than open a
+second transaction beside it.
+
+Granting is a separate permission from recording. The front desk can write
+down "Anil sent his brother" without being able to hand out free months;
+owners and managers can pay.
+
+What the database refuses, so the service does not have to remember to: one
+member cannot name the same phone number twice. Without that, a member names
+the same friend ten times and is owed ten lots of free days. Referring
+somebody who is already a member is refused too, and two different members
+referring the same person reuse one enquiry rather than creating two rows
+for one human being.
+
+Verified in a browser against a production build: the panel on the member's
+page, the referral appearing as an enquiry marked `REFERRAL`, the referrals
+screen, converting the enquiry, granting ten days, and the referrer's expiry
+moving by exactly ten days with the reason recorded against the subscription
+event. Zero console errors. 844 tests pass, up from 823.
+
+One thing worth noting about the verification itself: `next dev` cannot be
+used for it. This app sends a nonce-based CSP with no `unsafe-eval`, and
+Next's development HMR evaluates strings, so React never hydrates and every
+form falls back to a plain POST. Verification has to run against a real
+build. Sourcing `.env` before `next build` also breaks the export, because
+it sets `NODE_ENV` for the test suite and Next then fails to prerender /404
+with a misleading `<Html> should not be imported` error. Neither is a defect
+in the app; both cost an hour, so they are written down here.
 
 **9 December 2026 — A gym could not enter its own GSTIN**
 

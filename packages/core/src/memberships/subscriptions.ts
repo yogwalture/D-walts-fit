@@ -590,7 +590,25 @@ export async function extendSubscription(
     ]);
   }
 
-  return withTenant(ctx, async (tx) => {
+  return withTenant(ctx, async (tx) => extendInTx(tx, ctx, input, meta));
+}
+
+/**
+ * The extension itself, inside a transaction the caller already owns.
+ *
+ * Split out so that a feature which grants free days as part of a larger
+ * operation — a referral reward, say — can do it in the SAME transaction
+ * rather than opening a second one. Two transactions means the days can be
+ * granted and the thing that justified them left unrecorded, which is the
+ * one outcome a gym cannot untangle afterwards.
+ */
+export async function extendInTx(
+  tx: any,
+  ctx: SubscriptionContext,
+  input: { subscriptionId: string; days: number; reason: string },
+  meta: { ipAddress?: string } = {},
+): Promise<{ newEndDate: Date }> {
+  {
     const subscription = await tx.subscription.findFirst({
       where: { id: input.subscriptionId, deletedAt: null },
       select: {
@@ -638,7 +656,7 @@ export async function extendSubscription(
     });
 
     return { newEndDate };
-  });
+  }
 }
 
 // ---------------------------------------------------------- cancelling ---
