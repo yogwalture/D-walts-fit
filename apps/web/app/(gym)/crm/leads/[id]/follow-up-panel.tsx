@@ -209,7 +209,7 @@ export function FollowUpPanel({
                     onClick={() => setNextDate(localDate(option.days))}
                     className={
                       nextDate === localDate(option.days)
-                        ? 'rounded-control bg-accent px-2.5 py-1 text-sm font-medium text-white'
+                        ? 'rounded-control bg-accent px-2.5 py-1 text-sm font-medium text-accent-ink'
                         : 'rounded-control border border-line px-2.5 py-1 text-sm font-medium text-ink-muted hover:bg-canvas'
                     }
                   >
