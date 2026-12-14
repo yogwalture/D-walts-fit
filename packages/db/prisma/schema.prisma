@@ -602,8 +602,21 @@ model OrgBranding {
   displayName    String?
   logoFileKey    String?
   faviconFileKey String?
-  primaryColor   String  @default("#0F172A")
-  accentColor    String  @default("#16A34A")
+
+  /// The gym's logo, stored here rather than in a bucket.
+  ///
+  /// This application has no object storage and no credentials for any, and
+  /// a logo is the one upload small enough that it does not need one: a few
+  /// hundred kilobytes, written once, read behind a cache header. Member
+  /// documents are a different problem and still wait on a real file store.
+  ///
+  /// Never selected by the session query -- that runs on every request, and
+  /// nothing there needs the bytes.
+  logoBytes      Bytes?
+  logoMimeType   String?
+  logoUpdatedAt  DateTime? @db.Timestamptz(3)
+  primaryColor   String  @default("#0B0807")
+  accentColor    String  @default("#BF0F0B")
   theme          String  @default("system")
   loginHeadline  String?
   loginSubtext   String?

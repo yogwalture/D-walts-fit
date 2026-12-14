@@ -89,7 +89,12 @@ export interface SessionView {
     name: string;
     slug: string;
     status: string;
-    branding: { displayName: string | null; primaryColor: string; accentColor: string };
+    branding: {
+      displayName: string | null;
+      primaryColor: string;
+      accentColor: string;
+      logoUpdatedAt: string | null;
+    };
   } | null;
   role: { key: string; name: string } | null;
   /** Set when the signed-in user is a member of this gym, not staff. */
@@ -218,7 +223,43 @@ export const gymProfileInput = z.object({
   city: blankable(z.string().trim().max(80)),
   state: blankable(z.string().trim().max(80)),
   postalCode: blankable(z.string().trim().regex(/^\d{6}$/, 'A PIN code is six digits')),
+
+  /**
+   * The gym's accent colour.
+   *
+   * Six hex digits and nothing else. This value ends up inside a <style>
+   * block on every page of the gym's portal, so a loose pattern here is a
+   * way to close one CSS rule and open another. Checked again in the
+   * service for the same reason -- the one place it must not be trusted is
+   * the one place it is written verbatim.
+   */
+  accentColor: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, 'Pick one of the colours offered')
+    .optional(),
 });
+
+/**
+ * A logo, as base64.
+ *
+ * Sent in JSON rather than as multipart because every other route in this
+ * app speaks JSON and the shared handler already validates, authorises and
+ * size-limits that path. One upload is not worth a second body parser.
+ *
+ * The length cap here is on the ENCODED string; the real check is on the
+ * decoded bytes in the service, along with the one that matters -- what the
+ * file actually is, read from its first bytes.
+ */
+export const gymLogoInput = z.object({
+  data: z
+    .string()
+    .min(1, 'Choose an image')
+    .max(760_000, 'That image is too large. A logo does not need to be.')
+    .regex(/^[A-Za-z0-9+/=]+$/, 'That file could not be read'),
+});
+
+export type GymLogoInput = z.infer<typeof gymLogoInput>;
 
 export type GymProfileInput = z.infer<typeof gymProfileInput>;
 

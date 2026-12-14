@@ -308,7 +308,10 @@ describe('session resolution', () => {
     expect(view.role?.key).toBe('GYM_OWNER');
     expect(view.user.email).toBe(registeredEmail);
     expect(view.memberships).toHaveLength(1);
-    expect(view.organization?.branding.accentColor).toBe('#16A34A');
+    // The default moved with the palette: a gym that has chosen no colour
+    // starts on the app's own, not the green it shipped with.
+    expect(view.organization?.branding.accentColor).toBe('#BF0F0B');
+    expect(view.organization?.branding.logoUpdatedAt).toBeNull();
 
     // The owner holds the operational permissions and none of the platform ones.
     expect(can(actor.permissions, 'finance.payment.refund')).toBe(true);
