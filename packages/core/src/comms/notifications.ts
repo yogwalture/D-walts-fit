@@ -44,7 +44,7 @@ export type Audience = 'all' | 'active' | 'expiring' | 'expired' | 'unpaid' | 'l
  */
 const MAX_RECIPIENTS = 5_000;
 
-function audienceWhere(audience: Audience, now: Date): Record<string, unknown> {
+export function audienceWhere(audience: Audience, now: Date): Record<string, unknown> {
   const inSevenDays = new Date(now.getTime() + 7 * 86_400_000);
   const sevenDaysAgo = new Date(now.getTime() - 7 * 86_400_000);
   const yesterday = new Date(now.getTime() - 86_400_000);
@@ -65,6 +65,58 @@ function audienceWhere(audience: Audience, now: Date): Record<string, unknown> {
     case 'all':
     default:
       return {};
+  }
+}
+
+/**
+ * The same seven audiences, decided against a member already in hand.
+ *
+ * Announcements pick their audience with a query; a banner has to decide
+ * whether THIS member, whose row the portal already loaded, should see it.
+ * Running `audienceWhere` as a second query per banner would be a round trip
+ * per offer on every home-screen load.
+ *
+ * So there are two expressions of one rule, which is a fork, and a fork that
+ * drifts would show a renewal offer to somebody who renewed yesterday. It is
+ * kept honest by a test that builds a member in each state and asserts the
+ * query and this function agree -- see tests/integration/banners.test.ts.
+ * Change one of these and change the other.
+ */
+export interface MemberAudienceState {
+  status: string;
+  membershipExpiresAt: Date | null;
+  outstandingAmount: number;
+  hasDemoSubscription: boolean;
+}
+
+export function matchesAudience(
+  state: MemberAudienceState,
+  audience: Audience,
+  now: Date,
+): boolean {
+  const expires = state.membershipExpiresAt;
+  const inSevenDays = new Date(now.getTime() + 7 * 86_400_000);
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 86_400_000);
+  const yesterday = new Date(now.getTime() - 86_400_000);
+
+  switch (audience) {
+    case 'active':
+      return state.status === 'ACTIVE' && expires !== null && expires >= now;
+    case 'expiring':
+      return (
+        state.status === 'ACTIVE' && expires !== null && expires >= now && expires <= inSevenDays
+      );
+    case 'expired':
+      return expires !== null && expires < now;
+    case 'lapsed':
+      return expires !== null && expires >= sevenDaysAgo && expires <= yesterday;
+    case 'unpaid':
+      return state.outstandingAmount > 0;
+    case 'demo':
+      return state.hasDemoSubscription;
+    case 'all':
+    default:
+      return true;
   }
 }
 
