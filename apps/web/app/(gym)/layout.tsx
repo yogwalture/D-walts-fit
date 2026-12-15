@@ -110,6 +110,13 @@ const NAVIGATION: NavSection[] = [
         built: true,
       },
       { href: '/reports', icon: 'reports', label: 'Reports', permission: 'finance.report.read', built: true },
+      {
+        href: '/insights',
+        icon: 'insights',
+        label: 'Insights',
+        permission: 'analytics.report.read',
+        built: true,
+      },
     ],
   },
   {
@@ -121,6 +128,13 @@ const NAVIGATION: NavSection[] = [
         icon: 'referrals',
         label: 'Referrals',
         permission: 'crm.referral.read',
+        built: true,
+      },
+      {
+        href: '/crm/banners',
+        icon: 'banners',
+        label: 'Banners',
+        permission: 'crm.banner.read',
         built: true,
       },
       {
