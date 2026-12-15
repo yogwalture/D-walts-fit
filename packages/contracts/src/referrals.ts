@@ -23,6 +23,22 @@ export const recordReferralInput = z.object({
   branchId: uuid.optional(),
 });
 
+/**
+ * A member referring a friend from their own app.
+ *
+ * No referrerMemberId: it comes from the session. A field for it would be a
+ * field through which one member could credit a referral to another.
+ */
+export const referFriendInput = z.object({
+  friendName: z.string().trim().min(1, "What is your friend's name?").max(160),
+  friendPhone: z
+    .string()
+    .trim()
+    .min(7, 'A phone number is needed so the gym can call them')
+    .max(20),
+  notes: z.string().trim().max(500).optional(),
+});
+
 export const referralListQuery = pageQuery.extend({
   status: referralStatus.optional(),
   referrerMemberId: uuid.optional(),
