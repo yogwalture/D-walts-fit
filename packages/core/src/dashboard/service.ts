@@ -789,3 +789,92 @@ export async function getActionLists(
     };
   });
 }
+
+/**
+ * The counts behind the module grid on the dashboard.
+ *
+ * The dashboard is also the way into the rest of the app, and a tile that
+ * says only "Shop" is a worse signpost than one that says three products are
+ * below their reorder level. The point of the number is that it decides
+ * whether you tap: an owner should be able to stand at the desk, look once,
+ * and know which four of twenty areas want them today.
+ *
+ * Everything the summary already counts -- members, dues, expiries,
+ * enquiries, check-ins -- is reused rather than counted again. This is only
+ * what the summary does not have, and it is one statement of scalar
+ * subqueries for the same reason the summary is: the round trip to Singapore
+ * is the expensive part, and sixteen of them was four and a half seconds.
+ */
+export interface ModuleCounts {
+  classesToday: number;
+  lowStock: number;
+  team: number;
+  referralsPending: number;
+  bannersLive: number;
+  invoicesUnpaid: number;
+}
+
+export async function getModuleCounts(
+  ctx: DashboardContext,
+  permissions: ResolvedPermissions,
+): Promise<ModuleCounts> {
+  requirePermission(permissions, 'analytics.dashboard.read');
+
+  return withTenant(ctx, async (tx) => {
+    const [row] = await tx.$queryRaw<
+      Array<{
+        classes_today: number;
+        low_stock: number;
+        team: number;
+        referrals_pending: number;
+        banners_live: number;
+        invoices_unpaid: number;
+      }>
+    >`
+      SELECT
+        (SELECT COUNT(*)::float8
+           FROM classes c
+          WHERE c."cancelledAt" IS NULL
+            AND c."startsAt" >= date_trunc('day', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')
+                                  AT TIME ZONE 'Asia/Kolkata'
+            AND c."startsAt" <  (date_trunc('day', CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')
+                                  + interval '1 day') AT TIME ZONE 'Asia/Kolkata') AS classes_today,
+
+        -- Reorder level of zero means "not tracked", not "reorder always".
+        (SELECT COUNT(*)::float8
+           FROM products p
+          WHERE p."deletedAt" IS NULL
+            AND p."isActive"
+            AND p."reorderLevel" > 0
+            AND p."quantityOnHand" <= p."reorderLevel") AS low_stock,
+
+        (SELECT COUNT(*)::float8
+           FROM staff_profiles s
+          WHERE s."exitDate" IS NULL) AS team,
+
+        (SELECT COUNT(*)::float8
+           FROM referrals r
+          WHERE r."status" = 'PENDING') AS referrals_pending,
+
+        (SELECT COUNT(*)::float8
+           FROM promo_banners b
+          WHERE b."deletedAt" IS NULL
+            AND b."isActive"
+            AND b."startsOn" <= CURRENT_DATE
+            AND b."endsOn"   >= CURRENT_DATE) AS banners_live,
+
+        (SELECT COUNT(*)::float8
+           FROM invoices i
+          WHERE i."cancelledAt" IS NULL
+            AND i."amountDue" > 0) AS invoices_unpaid`;
+
+    return {
+      classesToday: Number(row?.classes_today ?? 0),
+      lowStock: Number(row?.low_stock ?? 0),
+      team: Number(row?.team ?? 0),
+      referralsPending: Number(row?.referrals_pending ?? 0),
+      bannersLive: Number(row?.banners_live ?? 0),
+      invoicesUnpaid: Number(row?.invoices_unpaid ?? 0),
+    };
+  });
+}
