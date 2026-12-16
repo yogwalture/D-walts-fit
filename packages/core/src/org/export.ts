@@ -528,6 +528,16 @@ const TABLES: TableSpec[] = [
     orderBy: { createdAt: 'asc' },
   },
   {
+    name: 'banners',
+    describes: 'The offers you ran, who they were shown to, and when they ran',
+    model: 'promoBanner',
+    columns: [
+      'branchId', 'title', 'body', 'ctaLabel', 'ctaUrl', 'audience',
+      'startsOn', 'endsOn', 'isActive', 'displayOrder', 'createdAt',
+    ],
+    orderBy: { startsOn: 'asc' },
+  },
+  {
     name: 'workout-logs',
     describes: 'Every session your members logged: what they lifted, and how hard it felt',
     model: 'workoutLog',
