@@ -529,3 +529,143 @@ export async function selfCheckIn(
     attendanceId: result.attendanceId,
   };
 }
+
+// --------------------------------------------------------- refer a friend --
+
+/**
+ * Referring a friend, from the member's own app.
+ *
+ * The referral engine already existed and reception could use it: a member
+ * said "my brother is coming on Saturday" and somebody wrote it down, or
+ * didn't. What it had no key for was the member doing it themselves, which
+ * is the version that actually gets used -- nobody rings the gym to register
+ * a referral, they do it while they are already looking at their phone.
+ *
+ * The rules stay where they are. This checks the member's own key and then
+ * lends itself the staff-side one for that single call, so the
+ * duplicate-phone rule, the lead it creates and the audit entry are the same
+ * ones reception gets. Rewriting any of that here is how two codepaths end
+ * up disagreeing about who has already been referred.
+ */
+
+/**
+ * How many referrals a member may have outstanding at once.
+ *
+ * Not a generosity limit -- a rewarded referral does not count, so somebody
+ * who actually brings people in is never blocked. It is there because this
+ * form writes a row into the gym's enquiry list from outside the gym, and a
+ * form that does that without a ceiling is a way to put four hundred
+ * invented names in front of the front desk.
+ */
+const MAX_PENDING_REFERRALS = 10;
+
+export interface MyReferral {
+  id: string;
+  friendName: string;
+  /** Masked: the member typed it, but it is still somebody else's number. */
+  friendPhone: string;
+  status: string;
+  joinedAt: string | null;
+  rewardDays: number | null;
+  createdAt: string;
+}
+
+export interface MyReferrals {
+  rows: MyReferral[];
+  pending: number;
+  joined: number;
+  rewarded: number;
+  /** Free days this member has actually been given. */
+  daysEarned: number;
+  /** False once they are at the ceiling, so the form can say why. */
+  canReferMore: boolean;
+}
+
+/** Last four digits only. The member knows the number; a screenshot need not. */
+function maskPhone(phone: string): string {
+  const digits = phone.replace(/\D/g, '');
+  return digits.length <= 4 ? digits : `••••${digits.slice(-4)}`;
+}
+
+export async function myReferrals(
+  ctx: { organizationId: string; userId: string; memberId?: string | null },
+  permissions: ResolvedPermissions,
+): Promise<MyReferrals> {
+  requirePermission(permissions, 'self.referral.read');
+  const memberId = requireMember(ctx);
+
+  const { listReferrals, getReferralSummary } = await import('../crm/referrals');
+  const lent: ResolvedPermissions = {
+    ...permissions,
+    grants: { ...permissions.grants, 'crm.referral.read': 'ALL' },
+    branchIds: [],
+  };
+
+  const tenant = { organizationId: ctx.organizationId, userId: ctx.userId };
+
+  const [listed, summary] = await Promise.all([
+    listReferrals(tenant, lent, { referrerMemberId: memberId, page: 1, pageSize: 50 }),
+    getReferralSummary(tenant, lent, { referrerMemberId: memberId }),
+  ]);
+
+  return {
+    rows: listed.rows.map((row) => ({
+      id: row.id,
+      friendName: row.friendName,
+      friendPhone: maskPhone(row.friendPhone),
+      status: row.status,
+      joinedAt: row.joinedAt,
+      rewardDays: row.rewardDays,
+      createdAt: row.createdAt,
+    })),
+    pending: summary.pending,
+    joined: summary.joined,
+    rewarded: summary.rewarded,
+    daysEarned: summary.rewardDaysGiven,
+    canReferMore: summary.pending < MAX_PENDING_REFERRALS,
+  };
+}
+
+export async function referFriendAsMember(
+  ctx: { organizationId: string; userId: string; memberId?: string | null },
+  permissions: ResolvedPermissions,
+  input: { friendName: string; friendPhone: string; notes?: string },
+  meta: { ipAddress?: string } = {},
+): Promise<{ id: string }> {
+  requirePermission(permissions, 'self.referral.create');
+  const memberId = requireMember(ctx);
+
+  const { recordReferral, getReferralSummary } = await import('../crm/referrals');
+  const tenant = { organizationId: ctx.organizationId, userId: ctx.userId };
+  const lent: ResolvedPermissions = {
+    ...permissions,
+    grants: {
+      ...permissions.grants,
+      'crm.referral.read': 'ALL',
+      'crm.referral.create': 'ALL',
+    },
+    branchIds: [],
+  };
+
+  const summary = await getReferralSummary(tenant, lent, { referrerMemberId: memberId });
+  if (summary.pending >= MAX_PENDING_REFERRALS) {
+    throw new AppError(
+      'VALIDATION_FAILED',
+      `You have ${summary.pending} referrals the gym has not followed up yet. Once they have, you can add more.`,
+    );
+  }
+
+  const result = await recordReferral(
+    tenant,
+    lent,
+    {
+      referrerMemberId: memberId,
+      friendName: input.friendName,
+      friendPhone: input.friendPhone,
+      notes: input.notes,
+    },
+    meta,
+  );
+
+  return { id: result.id };
+}

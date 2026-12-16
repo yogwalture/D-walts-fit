@@ -87,6 +87,14 @@ export const NAV_ICONS: Record<string, ReactNode> = {
       <path d="m9.4 12.4 2.6 2.6 2.6-2.6" />
     </>
   ),
+  insights: (
+    <>
+      <path d="M4 20.5V4" />
+      <path d="M4 20.5h16.5" />
+      <path d="M7 16.5l4-4.5 3.5 2.5 5-6.5" />
+      <circle cx="19.5" cy="8" r="1.6" />
+    </>
+  ),
   reports: (
     <>
       <path d="M4 20.5V4" />
@@ -108,6 +116,13 @@ export const NAV_ICONS: Record<string, ReactNode> = {
       <circle cx="18" cy="6" r="2.6" />
       <circle cx="18" cy="18" r="2.6" />
       <path d="m8.4 10.8 7.2-3.6M8.4 13.2l7.2 3.6" />
+    </>
+  ),
+  banners: (
+    <>
+      <rect x="3" y="5.5" width="18" height="10" rx="2" />
+      <path d="M3 9h18" />
+      <path d="M7 19h10" />
     </>
   ),
   announcements: (

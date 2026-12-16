@@ -386,6 +386,7 @@ enum FileOwnerType {
   REPORT
   BACKUP
 }
+
 // ===========================================================================
 //  TENANCY AND IDENTITY
 //
@@ -427,24 +428,24 @@ model Organization {
   trialBookings       TrialBooking[]
 
   // memberships, attendance, finance
-  membershipPlans    MembershipPlan[]
-  planBranches       PlanBranch[]
-  subscriptions      Subscription[]
-  subscriptionEvents SubscriptionEvent[]
+  membershipPlans     MembershipPlan[]
+  planBranches        PlanBranch[]
+  subscriptions       Subscription[]
+  subscriptionEvents  SubscriptionEvent[]
   subscriptionFreezes SubscriptionFreeze[]
-  attendance         Attendance[]
-  memberQrTokens     MemberQrToken[]
-  branchQrCodes      BranchQrCode[]
-  invoices           Invoice[]
-  invoiceLines       InvoiceLine[]
-  invoiceSequences   InvoiceSequence[]
-  taxRates           TaxRate[]
-  payments           Payment[]
-  refunds            Refund[]
-  discounts          Discount[]
-  expenses           Expense[]
-  expenseCategories  ExpenseCategory[]
-  vendors            Vendor[]
+  attendance          Attendance[]
+  memberQrTokens      MemberQrToken[]
+  branchQrCodes       BranchQrCode[]
+  invoices            Invoice[]
+  invoiceLines        InvoiceLine[]
+  invoiceSequences    InvoiceSequence[]
+  taxRates            TaxRate[]
+  payments            Payment[]
+  refunds             Refund[]
+  discounts           Discount[]
+  expenses            Expense[]
+  expenseCategories   ExpenseCategory[]
+  vendors             Vendor[]
 
   // staff
   staffProfiles      StaffProfile[]
@@ -456,21 +457,21 @@ model Organization {
   trainerAssignments TrainerAssignment[]
 
   // fitness and classes
-  exercises           Exercise[]
-  workoutPlans        WorkoutPlan[]
-  workoutPlanDays     WorkoutPlanDay[]
-  workoutPlanItems    WorkoutPlanItem[]
-  dietPlans           DietPlan[]
-  dietPlanMeals       DietPlanMeal[]
-  dietPlanItems       DietPlanItem[]
-  dietAssignments     MemberDietAssignment[]
-  workoutAssignments  MemberWorkoutAssignment[]
-  workoutLogs         WorkoutLog[]
-  fitnessAssessments  FitnessAssessment[]
-  progressPhotos      ProgressPhoto[]
-  classTypes          ClassType[]
-  classes             GymClass[]
-  classBookings       ClassBooking[]
+  exercises          Exercise[]
+  workoutPlans       WorkoutPlan[]
+  workoutPlanDays    WorkoutPlanDay[]
+  workoutPlanItems   WorkoutPlanItem[]
+  dietPlans          DietPlan[]
+  dietPlanMeals      DietPlanMeal[]
+  dietPlanItems      DietPlanItem[]
+  dietAssignments    MemberDietAssignment[]
+  workoutAssignments MemberWorkoutAssignment[]
+  workoutLogs        WorkoutLog[]
+  fitnessAssessments FitnessAssessment[]
+  progressPhotos     ProgressPhoto[]
+  classTypes         ClassType[]
+  classes            GymClass[]
+  classBookings      ClassBooking[]
 
   // communications and content
   whatsappSetting          WhatsappSetting?
@@ -479,6 +480,7 @@ model Organization {
   messages                 Message[]
   communicationPreferences CommunicationPreference[]
   notifications            Notification[]
+  promoBanners             PromoBanner[]
   videoCategories          VideoCategory[]
   videos                   Video[]
   playlists                Playlist[]
@@ -505,18 +507,19 @@ model Organization {
   files              FileObject[]
   dataRequests       DataRequest[]
 
-  referrals           Referral[]
+  referrals        Referral[]
+  memberImports    MemberImport[]
+  memberImportRows MemberImportRow[]
+  exerciseClips    ExerciseClip[]
+
   @@index([status])
   @@index([deletedAt])
   @@map("organizations")
-  memberImports    MemberImport[]
-  memberImportRows MemberImportRow[]
-  exerciseClips ExerciseClip[]
 }
 
 model Branch {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @db.Uuid
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
   name           String
   code           String?
   addressLine1   String?
@@ -524,57 +527,57 @@ model Branch {
   city           String?
   state          String?
   postalCode     String?
-  country        String   @default("IN")
+  country        String    @default("IN")
   phone          String?
   email          String?
-  timezone       String   @default("Asia/Kolkata")
+  timezone       String    @default("Asia/Kolkata")
   openingTime    String?
   closingTime    String?
-  isPrimary      Boolean  @default(false)
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt      DateTime @updatedAt @db.Timestamptz(3)
+  isPrimary      Boolean   @default(false)
+  isActive       Boolean   @default(true)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
   deletedAt      DateTime? @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
-  orgUserBranches    OrgUserBranch[]
-  members            Member[]
-  planBranches       PlanBranch[]
-  subscriptions      Subscription[]
-  attendance         Attendance[]
-  qrCodes            BranchQrCode[]
-  invoices           Invoice[]
-  payments           Payment[]
-  expenses           Expense[]
-  leads              Lead[]
-  staffAttendance    StaffAttendance[]
-  staffShifts        StaffShift[]
-  classes            GymClass[]
-  stockMovements     StockMovement[]
-  equipment          Equipment[]
+  orgUserBranches OrgUserBranch[]
+  members         Member[]
+  planBranches    PlanBranch[]
+  subscriptions   Subscription[]
+  attendance      Attendance[]
+  qrCodes         BranchQrCode[]
+  invoices        Invoice[]
+  payments        Payment[]
+  expenses        Expense[]
+  leads           Lead[]
+  staffAttendance StaffAttendance[]
+  staffShifts     StaffShift[]
+  classes         GymClass[]
+  stockMovements  StockMovement[]
+  equipment       Equipment[]
+  memberImports   MemberImport[]
 
   @@unique([organizationId, code])
   @@index([organizationId, isActive])
   @@map("branches")
-  memberImports MemberImport[]
 }
 
 model OrgSetting {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @unique @db.Uuid
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @unique @db.Uuid
 
-  currency        String  @default("INR")
-  timezone        String  @default("Asia/Kolkata")
-  dateFormat      String  @default("dd/MM/yyyy")
-  locale          String  @default("en-IN")
-  financialYearStartMonth Int @default(4)
+  currency                String @default("INR")
+  timezone                String @default("Asia/Kolkata")
+  dateFormat              String @default("dd/MM/yyyy")
+  locale                  String @default("en-IN")
+  financialYearStartMonth Int    @default(4)
 
-  gstin           String?
-  panNumber       String?
-  legalAddress    Json?   @db.JsonB
-  contactPhone    String?
-  contactEmail    String?
+  gstin        String?
+  panNumber    String?
+  legalAddress Json?   @db.JsonB
+  contactPhone String?
+  contactEmail String?
 
   invoicePrefix        String  @default("INV")
   invoiceTermsText     String?
@@ -583,8 +586,8 @@ model OrgSetting {
   memberCodeNextNumber Int     @default(1)
 
   // membership rules — grace days, duplicate checks, freeze policy, etc.
-  membershipRules Json? @db.JsonB
-  attendanceRules Json? @db.JsonB
+  membershipRules       Json?    @db.JsonB
+  attendanceRules       Json?    @db.JsonB
   enabledPaymentMethods String[] @default(["CASH", "UPI", "RAZORPAY", "CARD", "BANK_TRANSFER"])
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
@@ -596,8 +599,8 @@ model OrgSetting {
 }
 
 model OrgBranding {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @unique @db.Uuid
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @unique @db.Uuid
 
   displayName    String?
   logoFileKey    String?
@@ -612,15 +615,15 @@ model OrgBranding {
   ///
   /// Never selected by the session query -- that runs on every request, and
   /// nothing there needs the bytes.
-  logoBytes      Bytes?
-  logoMimeType   String?
-  logoUpdatedAt  DateTime? @db.Timestamptz(3)
-  primaryColor   String  @default("#0B0807")
-  accentColor    String  @default("#BF0F0B")
-  theme          String  @default("system")
-  loginHeadline  String?
-  loginSubtext   String?
-  customDomain   String? @unique
+  logoBytes              Bytes?
+  logoMimeType           String?
+  logoUpdatedAt          DateTime? @db.Timestamptz(3)
+  primaryColor           String    @default("#0B0807")
+  accentColor            String    @default("#BF0F0B")
+  theme                  String    @default("system")
+  loginHeadline          String?
+  loginSubtext           String?
+  customDomain           String?   @unique
   customDomainVerifiedAt DateTime? @db.Timestamptz(3)
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
@@ -634,16 +637,16 @@ model OrgBranding {
 /// Global login identity. NOT tenant-scoped: one person may belong to
 /// several gyms, and platform staff belong to none.
 model User {
-  id           String     @id @default(uuid(7)) @db.Uuid
-  email        String     @unique
-  emailVerifiedAt DateTime? @db.Timestamptz(3)
-  phone        String?
-  phoneVerifiedAt DateTime? @db.Timestamptz(3)
-  passwordHash String?
-  fullName     String
-  avatarFileKey String?
-  locale       String     @default("en-IN")
-  status       UserStatus @default(INVITED)
+  id              String     @id @default(uuid(7)) @db.Uuid
+  email           String     @unique
+  emailVerifiedAt DateTime?  @db.Timestamptz(3)
+  phone           String?
+  phoneVerifiedAt DateTime?  @db.Timestamptz(3)
+  passwordHash    String?
+  fullName        String
+  avatarFileKey   String?
+  locale          String     @default("en-IN")
+  status          UserStatus @default(INVITED)
 
   isPlatformAdmin Boolean @default(false)
 
@@ -651,9 +654,9 @@ model User {
   mfaSecret        String?
   mfaRecoveryCodes String[] @default([])
 
-  lastLoginAt   DateTime? @db.Timestamptz(3)
-  lockedUntil   DateTime? @db.Timestamptz(3)
-  failedLoginCount Int    @default(0)
+  lastLoginAt      DateTime? @db.Timestamptz(3)
+  lockedUntil      DateTime? @db.Timestamptz(3)
+  failedLoginCount Int       @default(0)
 
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt DateTime  @updatedAt @db.Timestamptz(3)
@@ -698,8 +701,8 @@ model OrgUser {
   staffLeaves         StaffLeave[]
   payrollItems        PayrollItem[]
   trainerAssignments  TrainerAssignment[]
-  assignedMembers     Member[]             @relation("MemberAssignedTrainer")
-  assignedLeads       Lead[]               @relation("LeadAssignedTo")
+  assignedMembers     Member[]                  @relation("MemberAssignedTrainer")
+  assignedLeads       Lead[]                    @relation("LeadAssignedTo")
   leadActivities      LeadActivity[]
   trialBookings       TrialBooking[]
   classesTaught       GymClass[]
@@ -807,8 +810,8 @@ model UserPermissionOverride {
   scope          String  @default("ALL")
   reason         String?
 
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  createdByUserId String? @db.Uuid
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  createdByUserId String?  @db.Uuid
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   orgUser      OrgUser      @relation(fields: [orgUserId], references: [id], onDelete: Cascade)
@@ -838,8 +841,8 @@ model Session {
   userAgent      String?
   deviceId       String?
 
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
-  lastActiveAt   DateTime @default(now()) @db.Timestamptz(3)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  lastActiveAt DateTime @default(now()) @db.Timestamptz(3)
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
@@ -890,18 +893,18 @@ model LoginAttempt {
 /// Versioned, timestamped consent. Required before storing health data,
 /// progress photographs or sending marketing messages.
 model Consent {
-  id             String             @id @default(uuid(7)) @db.Uuid
-  organizationId String             @db.Uuid
-  subjectType    ConsentSubjectType
-  subjectId      String             @db.Uuid
-  consentType    ConsentType
-  granted        Boolean
-  policyVersion  String
-  grantedAt      DateTime           @default(now()) @db.Timestamptz(3)
-  revokedAt      DateTime?          @db.Timestamptz(3)
-  ipAddress      String?
-  userAgent      String?
-  capturedByUserId String?          @db.Uuid
+  id               String             @id @default(uuid(7)) @db.Uuid
+  organizationId   String             @db.Uuid
+  subjectType      ConsentSubjectType
+  subjectId        String             @db.Uuid
+  consentType      ConsentType
+  granted          Boolean
+  policyVersion    String
+  grantedAt        DateTime           @default(now()) @db.Timestamptz(3)
+  revokedAt        DateTime?          @db.Timestamptz(3)
+  ipAddress        String?
+  userAgent        String?
+  capturedByUserId String?            @db.Uuid
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
@@ -909,27 +912,28 @@ model Consent {
   @@index([organizationId, consentType])
   @@map("consents")
 }
+
 // ===========================================================================
 //  MEMBERS AND CRM
 // ===========================================================================
 
 model Member {
-  id             String       @id @default(uuid(7)) @db.Uuid
-  organizationId String       @db.Uuid
-  branchId       String?      @db.Uuid
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  branchId       String? @db.Uuid
   memberCode     String
   /// Linked only once the member activates app access. Members without a
   /// login still exist fully; the gym may have registered them at reception.
-  userId         String?      @db.Uuid
+  userId         String? @db.Uuid
 
-  firstName  String
-  lastName   String?
+  firstName    String
+  lastName     String?
   photoFileKey String?
-  dateOfBirth DateTime? @db.Date
-  gender     Gender?
-  phone      String
-  altPhone   String?
-  email      String?
+  dateOfBirth  DateTime? @db.Date
+  gender       Gender?
+  phone        String
+  altPhone     String?
+  email        String?
 
   addressLine1 String?
   addressLine2 String?
@@ -942,13 +946,13 @@ model Member {
   emergencyContactPhone    String?
   emergencyContactRelation String?
 
-  joiningDate   DateTime     @db.Date
-  status        MemberStatus @default(ACTIVE)
-  fitnessGoals  String[]     @default([])
-  occupation    String?
-  bloodGroup    String?
-  referredBy    String?
-  notes         String?
+  joiningDate  DateTime     @db.Date
+  status       MemberStatus @default(ACTIVE)
+  fitnessGoals String[]     @default([])
+  occupation   String?
+  bloodGroup   String?
+  referredBy   String?
+  notes        String?
 
   assignedTrainerOrgUserId String? @db.Uuid
   convertedFromLeadId      String? @unique @db.Uuid
@@ -965,11 +969,11 @@ model Member {
   deletedAt       DateTime? @db.Timestamptz(3)
   createdByUserId String?   @db.Uuid
 
-  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  branch          Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
-  user            User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
-  assignedTrainer OrgUser?     @relation("MemberAssignedTrainer", fields: [assignedTrainerOrgUserId], references: [id], onDelete: SetNull)
-  convertedFromLead Lead?      @relation("LeadConvertedMember", fields: [convertedFromLeadId], references: [id], onDelete: SetNull)
+  organization      Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  branch            Branch?      @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  user              User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  assignedTrainer   OrgUser?     @relation("MemberAssignedTrainer", fields: [assignedTrainerOrgUserId], references: [id], onDelete: SetNull)
+  convertedFromLead Lead?        @relation("LeadConvertedMember", fields: [convertedFromLeadId], references: [id], onDelete: SetNull)
 
   documents          MemberDocument[]
   medicalDeclaration MemberMedicalDeclaration?
@@ -988,8 +992,9 @@ model Member {
   videoProgress      VideoProgress[]
   trainerAssignments TrainerAssignment[]
 
-  referralsMade      Referral[] @relation("ReferralsMade")
-  referralReceived   Referral[] @relation("ReferralReceived")
+  referralsMade    Referral[] @relation("ReferralsMade")
+  referralReceived Referral[] @relation("ReferralReceived")
+
   @@unique([organizationId, memberCode])
   @@index([organizationId, status])
   @@index([organizationId, branchId, status])
@@ -1001,18 +1006,18 @@ model Member {
 }
 
 model MemberDocument {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @db.Uuid
-  memberId       String   @db.Uuid
-  documentType   String
-  title          String
-  fileKey        String
-  mimeType       String?
-  sizeBytes      Int?
-  expiresAt      DateTime? @db.Date
-  uploadedByUserId String? @db.Uuid
-  createdAt      DateTime @default(now()) @db.Timestamptz(3)
-  deletedAt      DateTime? @db.Timestamptz(3)
+  id               String    @id @default(uuid(7)) @db.Uuid
+  organizationId   String    @db.Uuid
+  memberId         String    @db.Uuid
+  documentType     String
+  title            String
+  fileKey          String
+  mimeType         String?
+  sizeBytes        Int?
+  expiresAt        DateTime? @db.Date
+  uploadedByUserId String?   @db.Uuid
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  deletedAt        DateTime? @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
@@ -1024,9 +1029,9 @@ model MemberDocument {
 /// Health data. Separate table, separately permissioned, consent-gated.
 /// Access requires members.medical.read and writes an audit row every time.
 model MemberMedicalDeclaration {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @db.Uuid
-  memberId       String  @unique @db.Uuid
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @db.Uuid
+  memberId       String @unique @db.Uuid
 
   hasDeclaredConditions Boolean  @default(false)
   conditions            String[] @default([])
@@ -1040,10 +1045,10 @@ model MemberMedicalDeclaration {
   clearanceDocumentKey  String?
   additionalNotes       String?
 
-  declaredAt      DateTime  @default(now()) @db.Timestamptz(3)
-  reviewedAt      DateTime? @db.Timestamptz(3)
-  reviewedByUserId String?  @db.Uuid
-  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  declaredAt       DateTime  @default(now()) @db.Timestamptz(3)
+  reviewedAt       DateTime? @db.Timestamptz(3)
+  reviewedByUserId String?   @db.Uuid
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   member       Member       @relation(fields: [memberId], references: [id], onDelete: Cascade)
@@ -1075,9 +1080,9 @@ model MemberTimelineEntry {
 }
 
 model Lead {
-  id             String     @id @default(uuid(7)) @db.Uuid
-  organizationId String     @db.Uuid
-  branchId       String?    @db.Uuid
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  branchId       String? @db.Uuid
 
   fullName String
   phone    String
@@ -1088,15 +1093,15 @@ model Lead {
   sourceDetail String?
   status       LeadStatus @default(NEW)
 
-  interestedPlanId String?   @db.Uuid
-  budgetNote       String?
-  nextFollowUpAt   DateTime? @db.Timestamptz(3)
-  assignedToOrgUserId String? @db.Uuid
+  interestedPlanId    String?   @db.Uuid
+  budgetNote          String?
+  nextFollowUpAt      DateTime? @db.Timestamptz(3)
+  assignedToOrgUserId String?   @db.Uuid
 
-  lostReason   String?
-  lostAt       DateTime? @db.Timestamptz(3)
-  convertedAt  DateTime? @db.Timestamptz(3)
-  notes        String?
+  lostReason  String?
+  lostAt      DateTime? @db.Timestamptz(3)
+  convertedAt DateTime? @db.Timestamptz(3)
+  notes       String?
 
   createdAt       DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
@@ -1112,7 +1117,8 @@ model Lead {
   activities      LeadActivity[]
   trialBookings   TrialBooking[]
 
-  referrals        Referral[]
+  referrals Referral[]
+
   @@index([organizationId, status])
   @@index([organizationId, nextFollowUpAt])
   @@index([organizationId, assignedToOrgUserId, status])
@@ -1122,15 +1128,15 @@ model Lead {
 }
 
 model LeadActivity {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @db.Uuid
-  leadId         String   @db.Uuid
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  leadId         String    @db.Uuid
   activityType   String
   outcome        String?
   notes          String?
-  occurredAt     DateTime @default(now()) @db.Timestamptz(3)
+  occurredAt     DateTime  @default(now()) @db.Timestamptz(3)
   nextFollowUpAt DateTime? @db.Timestamptz(3)
-  actorOrgUserId String?  @db.Uuid
+  actorOrgUserId String?   @db.Uuid
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
@@ -1143,13 +1149,13 @@ model LeadActivity {
 }
 
 model TrialBooking {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @db.Uuid
-  leadId         String   @db.Uuid
-  scheduledFor   DateTime @db.Timestamptz(3)
-  trainerOrgUserId String? @db.Uuid
-  attended       Boolean?
-  feedback       String?
+  id               String   @id @default(uuid(7)) @db.Uuid
+  organizationId   String   @db.Uuid
+  leadId           String   @db.Uuid
+  scheduledFor     DateTime @db.Timestamptz(3)
+  trainerOrgUserId String?  @db.Uuid
+  attended         Boolean?
+  feedback         String?
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -1161,6 +1167,7 @@ model TrialBooking {
   @@index([organizationId, scheduledFor])
   @@map("trial_bookings")
 }
+
 // ===========================================================================
 //  MEMBERSHIPS, ATTENDANCE AND FINANCE
 //
@@ -1169,27 +1176,27 @@ model TrialBooking {
 // ===========================================================================
 
 model MembershipPlan {
-  id             String       @id @default(uuid(7)) @db.Uuid
-  organizationId String       @db.Uuid
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @db.Uuid
 
-  name        String
-  description String?
-  category    PlanCategory     @default(GENERAL)
-  durationUnit PlanDurationUnit @default(MONTH)
-  durationValue Int             @default(1)
+  name          String
+  description   String?
+  category      PlanCategory     @default(GENERAL)
+  durationUnit  PlanDurationUnit @default(MONTH)
+  durationValue Int              @default(1)
   /// For session-based packages such as 10 personal-training sessions.
-  sessionCount Int?
+  sessionCount  Int?
 
-  price     Decimal @db.Decimal(12, 2)
-  taxRateId String? @db.Uuid
+  price            Decimal @db.Decimal(12, 2)
+  taxRateId        String? @db.Uuid
   /// true when `price` already includes tax
   priceIncludesTax Boolean @default(true)
 
-  joiningFee       Decimal @default(0) @db.Decimal(12, 2)
-  securityDeposit  Decimal @default(0) @db.Decimal(12, 2)
+  joiningFee      Decimal @default(0) @db.Decimal(12, 2)
+  securityDeposit Decimal @default(0) @db.Decimal(12, 2)
 
   /// Access rules: time windows, branch access, guest passes, included services
-  accessRules      Json?   @db.JsonB
+  accessRules      Json?    @db.JsonB
   includedServices String[] @default([])
 
   availableAtAllBranches Boolean @default(true)
@@ -1200,8 +1207,8 @@ model MembershipPlan {
   discountAllowed        Boolean @default(true)
   transferAllowed        Boolean @default(false)
 
-  isActive    Boolean  @default(true)
-  displayOrder Int     @default(0)
+  isActive         Boolean @default(true)
+  displayOrder     Int     @default(0)
   visibleToMembers Boolean @default(true)
 
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
@@ -1211,10 +1218,10 @@ model MembershipPlan {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   taxRate      TaxRate?     @relation(fields: [taxRateId], references: [id], onDelete: SetNull)
 
-  planBranches  PlanBranch[]
-  subscriptions Subscription[]
+  planBranches    PlanBranch[]
+  subscriptions   Subscription[]
   interestedLeads Lead[]
-  invoiceLines  InvoiceLine[]
+  invoiceLines    InvoiceLine[]
 
   @@unique([organizationId, name])
   @@index([organizationId, isActive])
@@ -1237,17 +1244,17 @@ model PlanBranch {
 }
 
 model Subscription {
-  id             String             @id @default(uuid(7)) @db.Uuid
-  organizationId String             @db.Uuid
-  memberId       String             @db.Uuid
-  planId         String             @db.Uuid
-  branchId       String?            @db.Uuid
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  memberId       String  @db.Uuid
+  planId         String  @db.Uuid
+  branchId       String? @db.Uuid
 
-  status    SubscriptionStatus @default(PENDING)
-  startDate DateTime           @db.Date
-  endDate   DateTime           @db.Date
+  status     SubscriptionStatus @default(PENDING)
+  startDate  DateTime           @db.Date
+  endDate    DateTime           @db.Date
   /// endDate plus the plan's grace days; check-in is blocked past this.
-  graceUntil DateTime?         @db.Date
+  graceUntil DateTime?          @db.Date
 
   /// A free trial given to a prospect, rather than a membership that was sold.
   ///
@@ -1260,7 +1267,7 @@ model Subscription {
   /// What it does change is money: a demo is never invoiced, counts toward no
   /// collection figure, and is reported on its own so a gym can see how many
   /// trials it is running and how many convert.
-  isDemo    Boolean            @default(false)
+  isDemo Boolean @default(false)
 
   /// Price actually agreed, which may differ from the plan's list price.
   listPrice      Decimal @db.Decimal(12, 2)
@@ -1271,15 +1278,15 @@ model Subscription {
   totalAmount    Decimal @db.Decimal(12, 2)
   paidAmount     Decimal @default(0) @db.Decimal(12, 2)
 
-  sessionsTotal     Int?
-  sessionsConsumed  Int  @default(0)
+  sessionsTotal    Int?
+  sessionsConsumed Int  @default(0)
 
-  frozenDaysUsed Int @default(0)
+  frozenDaysUsed Int     @default(0)
   autoRenew      Boolean @default(false)
 
-  previousSubscriptionId String? @db.Uuid
-  cancelledAt     DateTime? @db.Timestamptz(3)
-  cancelReason    String?
+  previousSubscriptionId String?   @db.Uuid
+  cancelledAt            DateTime? @db.Timestamptz(3)
+  cancelReason           String?
 
   createdAt       DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
@@ -1315,16 +1322,16 @@ model SubscriptionEvent {
   daysDelta      Int                   @default(0)
   amountDelta    Decimal               @default(0) @db.Decimal(12, 2)
 
-  fromPlanId String? @db.Uuid
-  toPlanId   String? @db.Uuid
+  fromPlanId   String? @db.Uuid
+  toPlanId     String? @db.Uuid
   fromBranchId String? @db.Uuid
   toBranchId   String? @db.Uuid
 
   reason   String?
   metadata Json?   @db.JsonB
 
-  createdAt     DateTime @default(now()) @db.Timestamptz(3)
-  actorUserId   String?  @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  actorUserId String?  @db.Uuid
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
@@ -1335,17 +1342,17 @@ model SubscriptionEvent {
 }
 
 model SubscriptionFreeze {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @db.Uuid
-  subscriptionId String   @db.Uuid
-  fromDate       DateTime @db.Date
-  toDate         DateTime @db.Date
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  subscriptionId String    @db.Uuid
+  fromDate       DateTime  @db.Date
+  toDate         DateTime  @db.Date
   daysCredited   Int
   reason         String?
   liftedEarlyAt  DateTime? @db.Timestamptz(3)
 
-  createdAt     DateTime @default(now()) @db.Timestamptz(3)
-  actorUserId   String?  @db.Uuid
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  actorUserId String?  @db.Uuid
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
@@ -1357,22 +1364,22 @@ model SubscriptionFreeze {
 /// One row per member per day. The unique constraint is the duplicate
 /// check-in guard — it lives in the database, not in the interface.
 model Attendance {
-  id             String           @id @default(uuid(7)) @db.Uuid
-  organizationId String           @db.Uuid
-  branchId       String?          @db.Uuid
-  memberId       String           @db.Uuid
-  subscriptionId String?          @db.Uuid
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  branchId       String? @db.Uuid
+  memberId       String  @db.Uuid
+  subscriptionId String? @db.Uuid
 
-  attendanceDate DateTime         @db.Date
-  checkedInAt    DateTime         @default(now()) @db.Timestamptz(3)
-  checkedOutAt   DateTime?        @db.Timestamptz(3)
+  attendanceDate  DateTime         @db.Date
+  checkedInAt     DateTime         @default(now()) @db.Timestamptz(3)
+  checkedOutAt    DateTime?        @db.Timestamptz(3)
   durationMinutes Int?
-  method         AttendanceMethod @default(MEMBER_QR)
+  method          AttendanceMethod @default(MEMBER_QR)
 
   /// Captured at the moment of entry so the record stays truthful later.
   subscriptionStatusAtEntry SubscriptionStatus?
-  wasOverride      Boolean @default(false)
-  overrideReason   String?
+  wasOverride               Boolean             @default(false)
+  overrideReason            String?
 
   recordedByUserId String? @db.Uuid
   deviceLabel      String?
@@ -1470,12 +1477,12 @@ model InvoiceSequence {
 }
 
 model Invoice {
-  id             String        @id @default(uuid(7)) @db.Uuid
-  organizationId String        @db.Uuid
-  branchId       String?       @db.Uuid
-  memberId       String?       @db.Uuid
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  branchId       String? @db.Uuid
+  memberId       String? @db.Uuid
 
-  series        String   @default("INV")
+  series        String @default("INV")
   financialYear String
   invoiceNumber Int
   invoiceCode   String
@@ -1497,8 +1504,8 @@ model Invoice {
   notes         String?
   pdfFileKey    String?
 
-  cancelledAt     DateTime? @db.Timestamptz(3)
-  cancelReason    String?
+  cancelledAt  DateTime? @db.Timestamptz(3)
+  cancelReason String?
 
   createdAt       DateTime @default(now()) @db.Timestamptz(3)
   updatedAt       DateTime @updatedAt @db.Timestamptz(3)
@@ -1521,25 +1528,25 @@ model Invoice {
 }
 
 model InvoiceLine {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @db.Uuid
-  invoiceId      String  @db.Uuid
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @db.Uuid
+  invoiceId      String @db.Uuid
 
-  description String
-  itemType    String
+  description    String
+  itemType       String
   planId         String? @db.Uuid
   subscriptionId String? @db.Uuid
   productId      String? @db.Uuid
 
-  quantity   Decimal @default(1) @db.Decimal(10, 3)
-  unitPrice  Decimal @db.Decimal(12, 2)
+  quantity       Decimal @default(1) @db.Decimal(10, 3)
+  unitPrice      Decimal @db.Decimal(12, 2)
   discountAmount Decimal @default(0) @db.Decimal(12, 2)
-  taxRateId  String? @db.Uuid
-  taxPercentage Decimal @default(0) @db.Decimal(5, 2)
-  taxAmount  Decimal @default(0) @db.Decimal(12, 2)
-  lineTotal  Decimal @db.Decimal(12, 2)
-  hsnSacCode String?
-  displayOrder Int   @default(0)
+  taxRateId      String? @db.Uuid
+  taxPercentage  Decimal @default(0) @db.Decimal(5, 2)
+  taxAmount      Decimal @default(0) @db.Decimal(12, 2)
+  lineTotal      Decimal @db.Decimal(12, 2)
+  hsnSacCode     String?
+  displayOrder   Int     @default(0)
 
   organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   invoice      Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
@@ -1555,12 +1562,12 @@ model InvoiceLine {
 /// A payment exists only after its gateway webhook signature verifies.
 /// Cash and UPI entries are recorded by staff and carry recordedByUserId.
 model Payment {
-  id             String        @id @default(uuid(7)) @db.Uuid
-  organizationId String        @db.Uuid
-  branchId       String?       @db.Uuid
-  memberId       String?       @db.Uuid
-  invoiceId      String?       @db.Uuid
-  subscriptionId String?       @db.Uuid
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  branchId       String? @db.Uuid
+  memberId       String? @db.Uuid
+  invoiceId      String? @db.Uuid
+  subscriptionId String? @db.Uuid
 
   receiptCode String?
   amount      Decimal       @db.Decimal(12, 2)
@@ -1569,17 +1576,17 @@ model Payment {
   status      PaymentStatus @default(PENDING)
 
   referenceNumber   String?
-  razorpayOrderId   String? @unique
-  razorpayPaymentId String? @unique
+  razorpayOrderId   String?  @unique
+  razorpayPaymentId String?  @unique
   razorpaySignature String?
   gatewayFee        Decimal? @db.Decimal(12, 2)
   gatewayPayload    Json?    @db.JsonB
 
-  receivedAt       DateTime  @default(now()) @db.Timestamptz(3)
-  settledAt        DateTime? @db.Timestamptz(3)
-  failureReason    String?
-  notes            String?
-  receiptFileKey   String?
+  receivedAt     DateTime  @default(now()) @db.Timestamptz(3)
+  settledAt      DateTime? @db.Timestamptz(3)
+  failureReason  String?
+  notes          String?
+  receiptFileKey String?
 
   createdAt        DateTime @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime @updatedAt @db.Timestamptz(3)
@@ -1602,10 +1609,10 @@ model Payment {
 }
 
 model Refund {
-  id             String       @id @default(uuid(7)) @db.Uuid
-  organizationId String       @db.Uuid
-  paymentId      String       @db.Uuid
-  invoiceId      String?      @db.Uuid
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  paymentId      String  @db.Uuid
+  invoiceId      String? @db.Uuid
 
   amount Decimal      @db.Decimal(12, 2)
   status RefundStatus @default(REQUESTED)
@@ -1630,21 +1637,21 @@ model Refund {
 }
 
 model Discount {
-  id             String       @id @default(uuid(7)) @db.Uuid
-  organizationId String       @db.Uuid
-  code           String
-  name           String
-  discountType   DiscountType @default(PERCENTAGE)
-  value          Decimal      @db.Decimal(10, 2)
-  maxDiscountAmount Decimal?  @db.Decimal(12, 2)
+  id                String       @id @default(uuid(7)) @db.Uuid
+  organizationId    String       @db.Uuid
+  code              String
+  name              String
+  discountType      DiscountType @default(PERCENTAGE)
+  value             Decimal      @db.Decimal(10, 2)
+  maxDiscountAmount Decimal?     @db.Decimal(12, 2)
 
-  applicablePlanIds String[] @default([])
+  applicablePlanIds String[]  @default([])
   validFrom         DateTime? @db.Date
   validUntil        DateTime? @db.Date
   maxUses           Int?
-  maxUsesPerMember  Int      @default(1)
-  usedCount         Int      @default(0)
-  isActive          Boolean  @default(true)
+  maxUsesPerMember  Int       @default(1)
+  usedCount         Int       @default(0)
+  isActive          Boolean   @default(true)
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -1690,10 +1697,10 @@ model Vendor {
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
-  expenses          Expense[]
-  products          Product[]
-  equipment         Equipment[]
-  maintenanceLogs   EquipmentMaintenanceLog[]
+  expenses        Expense[]
+  products        Product[]
+  equipment       Equipment[]
+  maintenanceLogs EquipmentMaintenanceLog[]
 
   @@unique([organizationId, name])
   @@map("vendors")
@@ -1706,16 +1713,16 @@ model Expense {
   categoryId     String? @db.Uuid
   vendorId       String? @db.Uuid
 
-  title       String
-  description String?
-  amount      Decimal       @db.Decimal(12, 2)
-  taxAmount   Decimal       @default(0) @db.Decimal(12, 2)
-  totalAmount Decimal       @db.Decimal(12, 2)
-  method      PaymentMethod @default(CASH)
-  referenceNumber String?
-  expenseDate DateTime      @db.Date
+  title             String
+  description       String?
+  amount            Decimal       @db.Decimal(12, 2)
+  taxAmount         Decimal       @default(0) @db.Decimal(12, 2)
+  totalAmount       Decimal       @db.Decimal(12, 2)
+  method            PaymentMethod @default(CASH)
+  referenceNumber   String?
+  expenseDate       DateTime      @db.Date
   attachmentFileKey String?
-  isRecurring Boolean       @default(false)
+  isRecurring       Boolean       @default(false)
 
   createdAt        DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
@@ -1732,6 +1739,7 @@ model Expense {
   @@index([organizationId, categoryId])
   @@map("expenses")
 }
+
 // ===========================================================================
 //  STAFF, FITNESS AND CLASSES
 //
@@ -1740,9 +1748,9 @@ model Expense {
 // ===========================================================================
 
 model StaffProfile {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @db.Uuid
-  orgUserId      String  @unique @db.Uuid
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @db.Uuid
+  orgUserId      String @unique @db.Uuid
 
   employeeCode String?
   designation  String?
@@ -1755,12 +1763,12 @@ model StaffProfile {
   bio             String?
 
   // --- sensitive: permission-gated, never returned by default selects ---
-  salaryAmount     Decimal? @db.Decimal(12, 2)
-  salaryCycle      String?
-  commissionRule   Json?    @db.JsonB
+  salaryAmount      Decimal? @db.Decimal(12, 2)
+  salaryCycle       String?
+  commissionRule    Json?    @db.JsonB
   bankAccountMasked String?
-  bankIfsc         String?
-  panMasked        String?
+  bankIfsc          String?
+  panMasked         String?
   // ----------------------------------------------------------------------
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
@@ -1819,18 +1827,18 @@ model StaffShift {
 }
 
 model StaffLeave {
-  id             String           @id @default(uuid(7)) @db.Uuid
-  organizationId String           @db.Uuid
-  orgUserId      String           @db.Uuid
-  leaveType      String
-  fromDate       DateTime         @db.Date
-  toDate         DateTime         @db.Date
-  days           Decimal          @db.Decimal(4, 1)
-  reason         String?
-  status         StaffLeaveStatus @default(REQUESTED)
-  decidedByUserId String?         @db.Uuid
-  decidedAt      DateTime?        @db.Timestamptz(3)
-  decisionNote   String?
+  id              String           @id @default(uuid(7)) @db.Uuid
+  organizationId  String           @db.Uuid
+  orgUserId       String           @db.Uuid
+  leaveType       String
+  fromDate        DateTime         @db.Date
+  toDate          DateTime         @db.Date
+  days            Decimal          @db.Decimal(4, 1)
+  reason          String?
+  status          StaffLeaveStatus @default(REQUESTED)
+  decidedByUserId String?          @db.Uuid
+  decidedAt       DateTime?        @db.Timestamptz(3)
+  decisionNote    String?
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -1869,18 +1877,18 @@ model PayrollRun {
 }
 
 model PayrollItem {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @db.Uuid
-  payrollRunId   String  @db.Uuid
-  orgUserId      String  @db.Uuid
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @db.Uuid
+  payrollRunId   String @db.Uuid
+  orgUserId      String @db.Uuid
 
-  baseSalary     Decimal @default(0) @db.Decimal(12, 2)
-  commission     Decimal @default(0) @db.Decimal(12, 2)
-  bonus          Decimal @default(0) @db.Decimal(12, 2)
-  deductions     Decimal @default(0) @db.Decimal(12, 2)
-  netPayable     Decimal @default(0) @db.Decimal(12, 2)
-  daysPresent    Decimal @default(0) @db.Decimal(4, 1)
-  notes          String?
+  baseSalary  Decimal @default(0) @db.Decimal(12, 2)
+  commission  Decimal @default(0) @db.Decimal(12, 2)
+  bonus       Decimal @default(0) @db.Decimal(12, 2)
+  deductions  Decimal @default(0) @db.Decimal(12, 2)
+  netPayable  Decimal @default(0) @db.Decimal(12, 2)
+  daysPresent Decimal @default(0) @db.Decimal(4, 1)
+  notes       String?
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   payrollRun   PayrollRun   @relation(fields: [payrollRunId], references: [id], onDelete: Cascade)
@@ -1917,30 +1925,30 @@ model TrainerAssignment {
 /// organizationId null = seeded global library shared by every gym.
 /// A gym may add its own exercises, which stay private to it.
 model Exercise {
-  id             String             @id @default(uuid(7)) @db.Uuid
-  organizationId String?            @db.Uuid
-  name           String
-  slug           String?
-  muscleGroup    String
-  secondaryMuscles String[]         @default([])
-  equipment      String?
-  difficulty     ExerciseDifficulty @default(BEGINNER)
-  category       String?
-  instructions   String?
-  cautions       String?
+  id               String             @id @default(uuid(7)) @db.Uuid
+  organizationId   String?            @db.Uuid
+  name             String
+  slug             String?
+  muscleGroup      String
+  secondaryMuscles String[]           @default([])
+  equipment        String?
+  difficulty       ExerciseDifficulty @default(BEGINNER)
+  category         String?
+  instructions     String?
+  cautions         String?
   /// What to get right, in the order it matters. Shared library content.
-  dos            String[]           @default([])
+  dos              String[]           @default([])
   /// The mistakes that actually hurt people, not every possible error.
-  donts          String[]           @default([])
-  videoId        String?            @db.Uuid
+  donts            String[]           @default([])
+  videoId          String?            @db.Uuid
   /// The coaching clip that ships with the product, the same for every gym.
   externalVideoUrl String?
   thumbnailFileKey String?
-  isActive       Boolean            @default(true)
+  isActive         Boolean            @default(true)
 
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime @updatedAt @db.Timestamptz(3)
-  createdByUserId String? @db.Uuid
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+  createdByUserId String?  @db.Uuid
 
   organization Organization? @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   video        Video?        @relation(fields: [videoId], references: [id], onDelete: SetNull)
@@ -1967,14 +1975,14 @@ model ExerciseClip {
   organizationId String @db.Uuid
   exerciseId     String @db.Uuid
 
-  title String?
+  title           String?
   /// A link the gym supplies: their own storage, or a video host.
-  url   String
+  url             String
   durationSeconds Int?
 
-  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
-  createdByUserId String?   @db.Uuid
+  createdAt       DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+  createdByUserId String?  @db.Uuid
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   exercise     Exercise     @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
@@ -1987,21 +1995,21 @@ model ExerciseClip {
 }
 
 model WorkoutPlan {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @db.Uuid
+  id             String             @id @default(uuid(7)) @db.Uuid
+  organizationId String             @db.Uuid
   name           String
   description    String?
   goal           String?
   difficulty     ExerciseDifficulty @default(BEGINNER)
-  durationWeeks  Int     @default(4)
-  daysPerWeek    Int     @default(3)
-  isTemplate     Boolean @default(false)
-  isActive       Boolean @default(true)
+  durationWeeks  Int                @default(4)
+  daysPerWeek    Int                @default(3)
+  isTemplate     Boolean            @default(false)
+  isActive       Boolean            @default(true)
 
-  createdByOrgUserId String? @db.Uuid
-  createdAt DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
-  deletedAt DateTime? @db.Timestamptz(3)
+  createdByOrgUserId String?   @db.Uuid
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt          DateTime? @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy    OrgUser?     @relation(fields: [createdByOrgUserId], references: [id], onDelete: SetNull)
@@ -2034,19 +2042,19 @@ model WorkoutPlanDay {
 }
 
 model WorkoutPlanItem {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @db.Uuid
+  id               String @id @default(uuid(7)) @db.Uuid
+  organizationId   String @db.Uuid
   workoutPlanDayId String @db.Uuid
-  exerciseId     String  @db.Uuid
+  exerciseId       String @db.Uuid
 
-  displayOrder   Int     @default(0)
-  sets           Int?
-  reps           String?
-  weightKg       Decimal? @db.Decimal(6, 2)
-  restSeconds    Int?
+  displayOrder    Int      @default(0)
+  sets            Int?
+  reps            String?
+  weightKg        Decimal? @db.Decimal(6, 2)
+  restSeconds     Int?
   durationSeconds Int?
-  tempo          String?
-  trainerNotes   String?
+  tempo           String?
+  trainerNotes    String?
 
   organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   workoutPlanDay WorkoutPlanDay @relation(fields: [workoutPlanDayId], references: [id], onDelete: Cascade)
@@ -2059,15 +2067,15 @@ model WorkoutPlanItem {
 }
 
 model MemberWorkoutAssignment {
-  id             String                  @id @default(uuid(7)) @db.Uuid
-  organizationId String                  @db.Uuid
-  memberId       String                  @db.Uuid
-  workoutPlanId  String                  @db.Uuid
-  assignedByOrgUserId String?            @db.Uuid
+  id                  String  @id @default(uuid(7)) @db.Uuid
+  organizationId      String  @db.Uuid
+  memberId            String  @db.Uuid
+  workoutPlanId       String  @db.Uuid
+  assignedByOrgUserId String? @db.Uuid
 
-  startDate DateTime                     @db.Date
-  endDate   DateTime?                    @db.Date
-  status    WorkoutAssignmentStatus      @default(ACTIVE)
+  startDate DateTime                @db.Date
+  endDate   DateTime?               @db.Date
+  status    WorkoutAssignmentStatus @default(ACTIVE)
   notes     String?
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
@@ -2085,21 +2093,21 @@ model MemberWorkoutAssignment {
 }
 
 model WorkoutLog {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @db.Uuid
-  memberId       String   @db.Uuid
-  assignmentId   String?  @db.Uuid
-  planItemId     String?  @db.Uuid
-  exerciseId     String?  @db.Uuid
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  memberId       String  @db.Uuid
+  assignmentId   String? @db.Uuid
+  planItemId     String? @db.Uuid
+  exerciseId     String? @db.Uuid
 
-  performedOn    DateTime @db.Date
-  setsCompleted  Int?
-  repsCompleted  String?
-  weightKg       Decimal? @db.Decimal(6, 2)
+  performedOn     DateTime @db.Date
+  setsCompleted   Int?
+  repsCompleted   String?
+  weightKg        Decimal? @db.Decimal(6, 2)
   durationSeconds Int?
   perceivedEffort Int?
-  completed      Boolean  @default(true)
-  memberNotes    String?
+  completed       Boolean  @default(true)
+  memberNotes     String?
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
@@ -2116,22 +2124,22 @@ model WorkoutLog {
 /// Body measurements. Health data: consent-gated and permission-gated.
 /// BMI is stored as an informational metric, never as a diagnosis.
 model FitnessAssessment {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @db.Uuid
-  memberId       String   @db.Uuid
+  id                  String  @id @default(uuid(7)) @db.Uuid
+  organizationId      String  @db.Uuid
+  memberId            String  @db.Uuid
   assessedByOrgUserId String? @db.Uuid
 
-  assessedOn   DateTime @db.Date
-  weightKg     Decimal? @db.Decimal(6, 2)
-  heightCm     Decimal? @db.Decimal(5, 1)
-  bmi          Decimal? @db.Decimal(5, 2)
-  bodyFatPercent Decimal? @db.Decimal(5, 2)
-  muscleMassKg Decimal? @db.Decimal(6, 2)
+  assessedOn       DateTime @db.Date
+  weightKg         Decimal? @db.Decimal(6, 2)
+  heightCm         Decimal? @db.Decimal(5, 1)
+  bmi              Decimal? @db.Decimal(5, 2)
+  bodyFatPercent   Decimal? @db.Decimal(5, 2)
+  muscleMassKg     Decimal? @db.Decimal(6, 2)
   restingHeartRate Int?
   /// chest, waist, hips, arms, thighs, calves — centimetres
-  measurements Json?    @db.JsonB
-  strengthMarkers Json? @db.JsonB
-  trainerNotes String?
+  measurements     Json?    @db.JsonB
+  strengthMarkers  Json?    @db.JsonB
+  trainerNotes     String?
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
 
@@ -2171,21 +2179,21 @@ model DietPlan {
   /// any given plan the two will not match to the calorie. Software that
   /// silently rewrote the target to equal the meals would be arguing with
   /// the person who wrote the plan.
-  dailyCalories  Int?
-  proteinGrams   Decimal? @db.Decimal(6, 1)
-  carbsGrams     Decimal? @db.Decimal(6, 1)
-  fatGrams       Decimal? @db.Decimal(6, 1)
+  dailyCalories Int?
+  proteinGrams  Decimal? @db.Decimal(6, 1)
+  carbsGrams    Decimal? @db.Decimal(6, 1)
+  fatGrams      Decimal? @db.Decimal(6, 1)
 
   /// Free text: "no onion or garlic", "lactose intolerant", "Jain".
-  notes          String?
+  notes String?
 
   isTemplate Boolean @default(false)
   isActive   Boolean @default(true)
 
-  createdByOrgUserId String? @db.Uuid
-  createdAt DateTime  @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
-  deletedAt DateTime? @db.Timestamptz(3)
+  createdByOrgUserId String?   @db.Uuid
+  createdAt          DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt          DateTime? @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy    OrgUser?     @relation(fields: [createdByOrgUserId], references: [id], onDelete: SetNull)
@@ -2221,10 +2229,10 @@ model DietPlanMeal {
 
 /// A single thing to eat, and what is in it.
 model DietPlanItem {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @db.Uuid
-  dietPlanMealId String  @db.Uuid
-  position       Int     @default(0)
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @db.Uuid
+  dietPlanMealId String @db.Uuid
+  position       Int    @default(0)
 
   foodName String
   /// "2 rotis", "150 g", "1 bowl" — kept as the trainer wrote it. A gym in
@@ -2247,10 +2255,10 @@ model DietPlanItem {
 }
 
 model MemberDietAssignment {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @db.Uuid
-  memberId       String  @db.Uuid
-  dietPlanId     String  @db.Uuid
+  id                  String  @id @default(uuid(7)) @db.Uuid
+  organizationId      String  @db.Uuid
+  memberId            String  @db.Uuid
+  dietPlanId          String  @db.Uuid
   assignedByOrgUserId String? @db.Uuid
 
   startDate DateTime             @db.Date
@@ -2289,9 +2297,9 @@ enum ReferralStatus {
 /// look. What this table adds is the one thing a Lead cannot say -- who sent
 /// them -- and what the gym gave for it.
 model Referral {
-  id               String  @id @default(uuid(7)) @db.Uuid
-  organizationId   String  @db.Uuid
-  referrerMemberId String  @db.Uuid
+  id               String @id @default(uuid(7)) @db.Uuid
+  organizationId   String @db.Uuid
+  referrerMemberId String @db.Uuid
 
   /// The enquiry this created.
   leadId           String? @db.Uuid
@@ -2336,16 +2344,16 @@ model Referral {
 
 /// Stored only when a PROGRESS_PHOTOS consent row exists for the member.
 model ProgressPhoto {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @db.Uuid
-  memberId       String   @db.Uuid
-  fileKey        String
-  pose           String?
-  takenOn        DateTime @db.Date
-  consentId      String   @db.Uuid
-  visibleToTrainer Boolean @default(true)
+  id               String   @id @default(uuid(7)) @db.Uuid
+  organizationId   String   @db.Uuid
+  memberId         String   @db.Uuid
+  fileKey          String
+  pose             String?
+  takenOn          DateTime @db.Date
+  consentId        String   @db.Uuid
+  visibleToTrainer Boolean  @default(true)
 
-  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
   deletedAt DateTime? @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
@@ -2358,15 +2366,15 @@ model ProgressPhoto {
 // ------------------------------------------------------------- classes ---
 
 model ClassType {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @db.Uuid
-  name           String
-  description    String?
-  defaultDurationMinutes Int @default(60)
-  defaultCapacity Int    @default(20)
-  colorHex       String?
-  requiresBooking Boolean @default(true)
-  isActive       Boolean @default(true)
+  id                     String  @id @default(uuid(7)) @db.Uuid
+  organizationId         String  @db.Uuid
+  name                   String
+  description            String?
+  defaultDurationMinutes Int     @default(60)
+  defaultCapacity        Int     @default(20)
+  colorHex               String?
+  requiresBooking        Boolean @default(true)
+  isActive               Boolean @default(true)
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -2379,24 +2387,24 @@ model ClassType {
 }
 
 model GymClass {
-  id             String      @id @default(uuid(7)) @db.Uuid
-  organizationId String      @db.Uuid
-  branchId       String?     @db.Uuid
-  classTypeId    String      @db.Uuid
-  trainerOrgUserId String?   @db.Uuid
+  id               String  @id @default(uuid(7)) @db.Uuid
+  organizationId   String  @db.Uuid
+  branchId         String? @db.Uuid
+  classTypeId      String  @db.Uuid
+  trainerOrgUserId String? @db.Uuid
 
-  title     String?
-  startsAt  DateTime    @db.Timestamptz(3)
-  endsAt    DateTime    @db.Timestamptz(3)
-  capacity  Int
-  bookedCount   Int     @default(0)
-  waitlistCount Int     @default(0)
-  status    ClassStatus @default(SCHEDULED)
-  room      String?
-  notes     String?
+  title         String?
+  startsAt      DateTime    @db.Timestamptz(3)
+  endsAt        DateTime    @db.Timestamptz(3)
+  capacity      Int
+  bookedCount   Int         @default(0)
+  waitlistCount Int         @default(0)
+  status        ClassStatus @default(SCHEDULED)
+  room          String?
+  notes         String?
 
   /// RFC 5545 style rule for a repeating class; null for a one-off.
-  recurrenceRule String?
+  recurrenceRule    String?
   recurrenceGroupId String? @db.Uuid
 
   cancelledAt  DateTime? @db.Timestamptz(3)
@@ -2419,17 +2427,17 @@ model GymClass {
 }
 
 model ClassBooking {
-  id             String             @id @default(uuid(7)) @db.Uuid
-  organizationId String             @db.Uuid
-  classId        String             @db.Uuid
-  memberId       String             @db.Uuid
-  status         ClassBookingStatus @default(BOOKED)
+  id               String             @id @default(uuid(7)) @db.Uuid
+  organizationId   String             @db.Uuid
+  classId          String             @db.Uuid
+  memberId         String             @db.Uuid
+  status           ClassBookingStatus @default(BOOKED)
   waitlistPosition Int?
 
-  bookedAt    DateTime  @default(now()) @db.Timestamptz(3)
-  cancelledAt DateTime? @db.Timestamptz(3)
+  bookedAt     DateTime  @default(now()) @db.Timestamptz(3)
+  cancelledAt  DateTime? @db.Timestamptz(3)
   cancelReason String?
-  attendedAt  DateTime? @db.Timestamptz(3)
+  attendedAt   DateTime? @db.Timestamptz(3)
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   class        GymClass     @relation(fields: [classId], references: [id], onDelete: Cascade)
@@ -2439,6 +2447,7 @@ model ClassBooking {
   @@index([organizationId, memberId, status])
   @@map("class_bookings")
 }
+
 // ===========================================================================
 //  COMMUNICATIONS, CONTENT, INVENTORY
 // ===========================================================================
@@ -2456,15 +2465,15 @@ model ClassBooking {
 /// environment, not here — are used for exactly one thing: billing gyms for
 /// their subscription to this software.
 model PaymentGatewaySetting {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @unique @db.Uuid
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @unique @db.Uuid
 
   provider PaymentGatewayProvider @default(RAZORPAY)
 
   /// Public by design — it is sent to the browser to open checkout.
-  keyId String?
+  keyId                  String?
   /// AES-256-GCM. Never leaves the server, never reaches a log.
-  keySecretEncrypted String?
+  keySecretEncrypted     String?
   /// The webhook signing secret, which Razorpay lets the gym choose.
   webhookSecretEncrypted String?
 
@@ -2497,8 +2506,8 @@ enum PaymentGatewayProvider {
 }
 
 model WhatsappSetting {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String  @unique @db.Uuid
+  id             String @id @default(uuid(7)) @db.Uuid
+  organizationId String @unique @db.Uuid
 
   wabaId               String?
   phoneNumberId        String?
@@ -2507,11 +2516,11 @@ model WhatsappSetting {
   webhookVerifyToken   String?
   businessName         String?
 
-  isEnabled       Boolean   @default(false)
-  isVerified      Boolean   @default(false)
-  lastVerifiedAt  DateTime? @db.Timestamptz(3)
-  lastErrorCode   String?
-  lastErrorAt     DateTime? @db.Timestamptz(3)
+  isEnabled      Boolean   @default(false)
+  isVerified     Boolean   @default(false)
+  lastVerifiedAt DateTime? @db.Timestamptz(3)
+  lastErrorCode  String?
+  lastErrorAt    DateTime? @db.Timestamptz(3)
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -2523,16 +2532,16 @@ model WhatsappSetting {
 
 /// organizationId null = a platform-provided default template a gym may clone.
 model NotificationTemplate {
-  id             String                 @id @default(uuid(7)) @db.Uuid
-  organizationId String?                @db.Uuid
+  id             String              @id @default(uuid(7)) @db.Uuid
+  organizationId String?             @db.Uuid
   key            String
   name           String
   channel        NotificationChannel
-  category       MessageCategory        @default(UTILITY)
-  language       String                 @default("en")
+  category       MessageCategory     @default(UTILITY)
+  language       String              @default("en")
 
-  subject String?
-  body    String
+  subject   String?
+  body      String
   /// Variable names the body expects, e.g. ["memberName","expiryDate"]
   variables String[] @default([])
 
@@ -2568,17 +2577,17 @@ model MessageJob {
   templateId     String?             @db.Uuid
 
   /// Saved audience filter, resolved to recipients when the job runs.
-  audienceFilter Json?     @db.JsonB
-  scheduledAt    DateTime? @db.Timestamptz(3)
-  startedAt      DateTime? @db.Timestamptz(3)
-  completedAt    DateTime? @db.Timestamptz(3)
+  audienceFilter Json?            @db.JsonB
+  scheduledAt    DateTime?        @db.Timestamptz(3)
+  startedAt      DateTime?        @db.Timestamptz(3)
+  completedAt    DateTime?        @db.Timestamptz(3)
   status         MessageJobStatus @default(DRAFT)
 
-  recipientCount Int @default(0)
-  sentCount      Int @default(0)
-  deliveredCount Int @default(0)
-  failedCount    Int @default(0)
-  skippedCount   Int @default(0)
+  recipientCount Int     @default(0)
+  sentCount      Int     @default(0)
+  deliveredCount Int     @default(0)
+  failedCount    Int     @default(0)
+  skippedCount   Int     @default(0)
   /// Estimate shown before dispatch and reconciled after.
   estimatedCost  Decimal @default(0) @db.Decimal(12, 2)
   actualCost     Decimal @default(0) @db.Decimal(12, 2)
@@ -2597,10 +2606,10 @@ model MessageJob {
 }
 
 model Message {
-  id             String              @id @default(uuid(7)) @db.Uuid
-  organizationId String              @db.Uuid
-  messageJobId   String?             @db.Uuid
-  templateId     String?             @db.Uuid
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  messageJobId   String? @db.Uuid
+  templateId     String? @db.Uuid
 
   channel       NotificationChannel
   category      MessageCategory     @default(UTILITY)
@@ -2608,15 +2617,15 @@ model Message {
   recipientId   String?             @db.Uuid
   toAddress     String
 
-  payload   Json?         @db.JsonB
+  payload      Json?         @db.JsonB
   renderedBody String?
-  status    MessageStatus @default(QUEUED)
+  status       MessageStatus @default(QUEUED)
 
-  providerMessageId String?   @unique
-  providerResponse  Json?     @db.JsonB
+  providerMessageId String? @unique
+  providerResponse  Json?   @db.JsonB
   errorCode         String?
   errorMessage      String?
-  costUnits         Decimal   @default(0) @db.Decimal(10, 4)
+  costUnits         Decimal @default(0) @db.Decimal(10, 4)
 
   queuedAt    DateTime  @default(now()) @db.Timestamptz(3)
   sentAt      DateTime? @db.Timestamptz(3)
@@ -2662,10 +2671,10 @@ model CommunicationPreference {
 }
 
 model Notification {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @db.Uuid
-  userId         String?  @db.Uuid
-  memberId       String?  @db.Uuid
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  userId         String? @db.Uuid
+  memberId       String? @db.Uuid
 
   title     String
   body      String?
@@ -2680,6 +2689,44 @@ model Notification {
   @@index([organizationId, userId, readAt])
   @@index([organizationId, memberId, readAt])
   @@map("notifications")
+}
+
+model PromoBanner {
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  branchId       String? @db.Uuid
+
+  title    String
+  body     String?
+  /// Text on the button. Absent means no button, which is a valid banner.
+  ctaLabel String?
+  /// Where the button goes. A path inside the app, never an absolute URL --
+  /// a banner that could carry one is a way to send a gym's whole membership
+  /// to an arbitrary site.
+  ctaUrl   String?
+
+  /// Who sees it: the same words the member list and announcements use, so
+  /// "expiring" means the same set of people on every screen. Text rather
+  /// than a Prisma enum for exactly that reason -- an enum here would be
+  /// EXPIRING and the vocabulary would fork. A CHECK constraint on the
+  /// column keeps it honest.
+  audience String @default("all")
+
+  startsOn DateTime @db.Date
+  endsOn   DateTime @db.Date
+
+  isActive     Boolean @default(true)
+  displayOrder Int     @default(0)
+
+  createdAt       DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt       DateTime? @db.Timestamptz(3)
+  createdByUserId String?   @db.Uuid
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, isActive, startsOn, endsOn])
+  @@map("promo_banners")
 }
 
 // --------------------------------------------------------------- video ---
@@ -2703,18 +2750,18 @@ model VideoCategory {
 }
 
 model Video {
-  id             String           @id @default(uuid(7)) @db.Uuid
-  organizationId String?          @db.Uuid
-  categoryId     String?          @db.Uuid
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String? @db.Uuid
+  categoryId     String? @db.Uuid
 
-  title       String
-  description String?
+  title            String
+  description      String?
   /// Cloudflare Stream uid. Large files never touch the hosting plan.
-  streamUid       String?        @unique
-  externalUrl     String?
+  streamUid        String?  @unique
+  externalUrl      String?
   thumbnailFileKey String?
-  durationSeconds Int?
-  tags            String[]       @default([])
+  durationSeconds  Int?
+  tags             String[] @default([])
 
   accessLevel     VideoAccessLevel @default(MEMBERS)
   requiredPlanIds String[]         @default([])
@@ -2856,9 +2903,9 @@ model StockMovement {
 }
 
 model Equipment {
-  id             String          @id @default(uuid(7)) @db.Uuid
-  organizationId String          @db.Uuid
-  branchId       String?         @db.Uuid
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
+  branchId       String? @db.Uuid
   name           String
   assetCode      String?
   category       String?
@@ -2866,14 +2913,14 @@ model Equipment {
   modelNumber    String?
   serialNumber   String?
 
-  purchaseDate   DateTime? @db.Date
-  purchasePrice  Decimal?  @db.Decimal(12, 2)
-  vendorId       String?   @db.Uuid
-  warrantyUntil  DateTime? @db.Date
-  status         EquipmentStatus @default(IN_SERVICE)
-  location       String?
-  imageFileKey   String?
-  notes          String?
+  purchaseDate  DateTime?       @db.Date
+  purchasePrice Decimal?        @db.Decimal(12, 2)
+  vendorId      String?         @db.Uuid
+  warrantyUntil DateTime?       @db.Date
+  status        EquipmentStatus @default(IN_SERVICE)
+  location      String?
+  imageFileKey  String?
+  notes         String?
 
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt DateTime  @updatedAt @db.Timestamptz(3)
@@ -2892,9 +2939,9 @@ model Equipment {
 }
 
 model EquipmentServiceSchedule {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @db.Uuid
-  equipmentId    String   @db.Uuid
+  id             String    @id @default(uuid(7)) @db.Uuid
+  organizationId String    @db.Uuid
+  equipmentId    String    @db.Uuid
   serviceType    String
   intervalDays   Int
   lastServicedOn DateTime? @db.Date
@@ -2912,16 +2959,16 @@ model EquipmentServiceSchedule {
 }
 
 model EquipmentMaintenanceLog {
-  id             String   @id @default(uuid(7)) @db.Uuid
-  organizationId String   @db.Uuid
-  equipmentId    String   @db.Uuid
-  maintenanceType String
-  performedOn    DateTime @db.Date
-  cost           Decimal  @default(0) @db.Decimal(12, 2)
-  vendorId       String?  @db.Uuid
-  partsReplaced  String?
-  notes          String?
-  downtimeHours  Decimal? @db.Decimal(6, 2)
+  id                String   @id @default(uuid(7)) @db.Uuid
+  organizationId    String   @db.Uuid
+  equipmentId       String   @db.Uuid
+  maintenanceType   String
+  performedOn       DateTime @db.Date
+  cost              Decimal  @default(0) @db.Decimal(12, 2)
+  vendorId          String?  @db.Uuid
+  partsReplaced     String?
+  notes             String?
+  downtimeHours     Decimal? @db.Decimal(6, 2)
   attachmentFileKey String?
 
   createdAt        DateTime @default(now()) @db.Timestamptz(3)
@@ -2934,6 +2981,7 @@ model EquipmentMaintenanceLog {
   @@index([organizationId, equipmentId, performedOn])
   @@map("equipment_maintenance_logs")
 }
+
 // ===========================================================================
 //  PLATFORM (SaaS) AND OPERATIONS
 //
@@ -2958,7 +3006,7 @@ model PlatformPlan {
   maxBranches     Int?
   maxStaff        Int?
   maxStorageMb    Int?
-  whatsappCredits Int     @default(0)
+  whatsappCredits Int      @default(0)
   /// Feature keys this plan unlocks, checked by the permission engine.
   features        String[] @default([])
 
@@ -3008,21 +3056,21 @@ model TenantSubscription {
 }
 
 model TenantInvoice {
-  id             String        @id @default(uuid(7)) @db.Uuid
-  organizationId String        @db.Uuid
-  invoiceCode    String        @unique
-  periodStart    DateTime      @db.Date
-  periodEnd      DateTime      @db.Date
-  subtotal       Decimal       @db.Decimal(12, 2)
-  taxAmount      Decimal       @default(0) @db.Decimal(12, 2)
-  total          Decimal       @db.Decimal(12, 2)
-  amountPaid     Decimal       @default(0) @db.Decimal(12, 2)
-  currency       String        @default("INR")
-  status         InvoiceStatus @default(ISSUED)
-  issueDate      DateTime      @db.Date
-  dueDate        DateTime?     @db.Date
-  pdfFileKey     String?
-  razorpayInvoiceId String?    @unique
+  id                String        @id @default(uuid(7)) @db.Uuid
+  organizationId    String        @db.Uuid
+  invoiceCode       String        @unique
+  periodStart       DateTime      @db.Date
+  periodEnd         DateTime      @db.Date
+  subtotal          Decimal       @db.Decimal(12, 2)
+  taxAmount         Decimal       @default(0) @db.Decimal(12, 2)
+  total             Decimal       @db.Decimal(12, 2)
+  amountPaid        Decimal       @default(0) @db.Decimal(12, 2)
+  currency          String        @default("INR")
+  status            InvoiceStatus @default(ISSUED)
+  issueDate         DateTime      @db.Date
+  dueDate           DateTime?     @db.Date
+  pdfFileKey        String?
+  razorpayInvoiceId String?       @unique
 
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @updatedAt @db.Timestamptz(3)
@@ -3144,19 +3192,19 @@ model PlatformSetting {
 /// Who changed what, with before and after. organizationId is null for
 /// platform-level actions. Written on every sensitive mutation.
 model AuditLog {
-  id             String  @id @default(uuid(7)) @db.Uuid
-  organizationId String? @db.Uuid
-  actorUserId    String? @db.Uuid
-  actorRoleKey   String?
+  id              String  @id @default(uuid(7)) @db.Uuid
+  organizationId  String? @db.Uuid
+  actorUserId     String? @db.Uuid
+  actorRoleKey    String?
   /// true when platform staff acted inside a tenant for support
   isPlatformActor Boolean @default(false)
 
   action     String
   entityType String
-  entityId   String?  @db.Uuid
+  entityId   String? @db.Uuid
   summary    String?
-  beforeData Json?    @db.JsonB
-  afterData  Json?    @db.JsonB
+  beforeData Json?   @db.JsonB
+  afterData  Json?   @db.JsonB
 
   ipAddress String?
   userAgent String?
@@ -3176,20 +3224,20 @@ model AuditLog {
 /// One row per cron execution window. Inserting it IS the lock: a second
 /// trigger for the same job and window finds the row and returns.
 model JobRun {
-  id          String       @id @default(uuid(7)) @db.Uuid
-  jobKey      String
-  windowKey   String
-  status      JobRunStatus @default(RUNNING)
-  startedAt   DateTime     @default(now()) @db.Timestamptz(3)
-  finishedAt  DateTime?    @db.Timestamptz(3)
-  processed   Int          @default(0)
-  failed      Int          @default(0)
-  skipped     Int          @default(0)
+  id            String       @id @default(uuid(7)) @db.Uuid
+  jobKey        String
+  windowKey     String
+  status        JobRunStatus @default(RUNNING)
+  startedAt     DateTime     @default(now()) @db.Timestamptz(3)
+  finishedAt    DateTime?    @db.Timestamptz(3)
+  processed     Int          @default(0)
+  failed        Int          @default(0)
+  skipped       Int          @default(0)
   /// Resume point, so a job spanning several ticks continues where it stopped.
-  cursor      String?
+  cursor        String?
   triggerSource String?
-  errorMessage String?
-  metadata    Json?        @db.JsonB
+  errorMessage  String?
+  metadata      Json?        @db.JsonB
 
   @@unique([jobKey, windowKey])
   @@index([jobKey, startedAt])
@@ -3314,19 +3362,19 @@ model VerificationToken {
 
   /// Who it is for. Email is always present; the ids are set where known.
   email          String
-  userId         String? @db.Uuid
-  organizationId String? @db.Uuid
-  memberId       String? @db.Uuid
+  userId         String?  @db.Uuid
+  organizationId String?  @db.Uuid
+  memberId       String?  @db.Uuid
   /// The name the inviter typed, so a pending invitation can be shown as a
   /// person rather than a bare email address.
   invitedName    String?
   /// Role to grant on acceptance, for invitations.
-  roleId         String? @db.Uuid
+  roleId         String?  @db.Uuid
   branchIds      String[] @default([])
 
   /// Short codes (member OTP) are guessable, so attempts are capped.
-  attempts    Int       @default(0)
-  maxAttempts Int       @default(5)
+  attempts    Int @default(0)
+  maxAttempts Int @default(5)
 
   expiresAt  DateTime  @db.Timestamptz(3)
   consumedAt DateTime? @db.Timestamptz(3)
@@ -3349,15 +3397,15 @@ model VerificationToken {
 /// rows that are already stored — so a gym arriving with 2,000 members in a
 /// spreadsheet does not need the whole thing to fit in one request.
 model MemberImport {
-  id             String @id @default(uuid(7)) @db.Uuid
-  organizationId String @db.Uuid
+  id             String  @id @default(uuid(7)) @db.Uuid
+  organizationId String  @db.Uuid
   branchId       String? @db.Uuid
 
-  filename   String
-  sheetName  String?
-  status     MemberImportStatus @default(READY)
+  filename  String
+  sheetName String?
+  status    MemberImportStatus @default(READY)
   /// Which spreadsheet column was read as which field.
-  columnMap  Json?  @db.JsonB
+  columnMap Json?              @db.JsonB
 
   totalRows     Int @default(0)
   validRows     Int @default(0)
@@ -3391,13 +3439,13 @@ model MemberImportRow {
   /// The row number as the spreadsheet shows it, header included.
   rowNumber Int
   /// Exactly what was in the file, kept so a mis-mapped column is diagnosable.
-  raw    Json  @db.JsonB
+  raw       Json  @db.JsonB
   /// The normalised member fields this row would create.
-  parsed Json? @db.JsonB
+  parsed    Json? @db.JsonB
 
   status MemberImportRowStatus @default(VALID)
   /// [{ field, issue }] — what is wrong with this row, in the user's terms.
-  issues Json? @db.JsonB
+  issues Json?                 @db.JsonB
 
   /// An existing member this row appears to duplicate.
   duplicateOfMemberId String? @db.Uuid

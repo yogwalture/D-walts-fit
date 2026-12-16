@@ -6,6 +6,7 @@ export * from './attendance';
 export * from './finance';
 export * from './crm';
 export * from './referrals';
+export * from './banners';
 export * from './classes';
 export * from './inventory';
 export * from './staff-attendance';

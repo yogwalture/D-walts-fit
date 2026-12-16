@@ -7,6 +7,8 @@ import { Figures, type Figure } from './figures';
 import { NeedsYou, type Item } from './needs-you';
 import { TrendChart, type SeriesPoint } from './trend-chart';
 import { CallList, type ListKey, type Row } from './call-list';
+import { ModuleGrid, type ModuleSection } from './module-grid';
+import { NavIcon } from '@/components/nav-icons';
 
 /**
  * The dashboard, after the first paint.
@@ -82,6 +84,7 @@ export function DashboardClient({
   canCollect,
   canSeeLeads,
   quickActions,
+  moduleSections,
 }: {
   initial: { range: string; summary: Summary; charts: Charts; lists: Lists };
   greeting: string;
@@ -90,7 +93,8 @@ export function DashboardClient({
   canSeeMoney: boolean;
   canCollect: boolean;
   canSeeLeads: boolean;
-  quickActions: Array<{ href: string; label: string; hint: string }>;
+  quickActions: Array<{ href: string; icon: string; label: string; hint: string }>;
+  moduleSections: ModuleSection[];
 }) {
   const [range, setRange] = useState(initial.range);
   const [summary, setSummary] = useState(initial.summary);
@@ -580,28 +584,31 @@ export function DashboardClient({
         </section>
       )}
 
-      <div className="order-4 lg:order-3">
+      <div className="order-5 lg:order-3">
         <Section title="Today" href="/attendance/today" />
         <Figures figures={todayFigures} busy={busy} />
       </div>
 
-      <div className="order-5 lg:order-4">
+      <div className="order-6 lg:order-4">
         <Section title="Needs you today" />
         <NeedsYou items={items} />
       </div>
 
-      <div className="order-6 lg:order-5">
+      <div className="order-7 lg:order-6">
         <Section title="Worth a message" href="/members" />
-        <Figures figures={reachFigures} busy={busy} />
+        {/* Three across, not four: six figures in a four-column grid leave
+            two stranded on a second row, which reads as a layout that ran
+            out rather than one that was laid out. */}
+        <Figures figures={reachFigures} busy={busy} columns={3} />
       </div>
 
-      <div className="order-7 lg:order-6">
+      <div className="order-8 lg:order-7">
         <Section title="Members" href="/members" />
-        <Figures figures={figures} busy={busy} />
+        <Figures figures={figures} busy={busy} columns={3} />
       </div>
 
       {canSeeMoney && (
-        <div className="order-8 lg:order-7">
+        <div className="order-9 lg:order-8">
           <Section title="Money" href={`/reports?${period}`} />
           <Figures figures={moneyFigures} busy={busy} />
 
@@ -613,16 +620,32 @@ export function DashboardClient({
       )}
 
       {quickActions.length > 0 && (
-        <nav aria-label="Quick actions" className="order-3 lg:order-8">
+        <nav aria-label="Quick actions" className="order-3 lg:order-9">
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {quickActions.map((action) => (
               <li key={action.href}>
                 <Link
                   href={action.href}
-                  className="flex h-full min-h-[4.5rem] flex-col justify-center rounded-card border border-line bg-surface px-4 py-3.5 text-center transition-all hover:-translate-y-0.5 hover:border-accent hover:shadow-card active:border-accent active:bg-canvas sm:min-h-0"
+                  className="flex h-full min-h-[4.5rem] items-center gap-3 rounded-card border border-line bg-surface px-4 py-3.5 transition-all hover:-translate-y-0.5 hover:border-accent hover:shadow-card active:border-accent active:bg-canvas sm:min-h-0"
                 >
-                  <span className="text-base font-semibold text-ink">{action.label}</span>
-                  <span className="mt-0.5 text-sm text-ink-muted">{action.hint}</span>
+                  {/* The same square the module tiles use, so the row reads
+                      as part of the same screen rather than four leftover
+                      boxes under a grid of proper tiles. */}
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-accent text-accent-ink">
+                    <NavIcon name={action.icon} />
+                  </span>
+                  {/* Wrapping, not truncating. Adding the icon took enough
+                      width that on a 390px phone these clipped to "Today's
+                      mo…" and "What is in th…", which is worse than two
+                      lines. The tile has the height to spare. */}
+                  <span className="min-w-0">
+                    <span className="block text-base font-semibold leading-tight text-ink">
+                      {action.label}
+                    </span>
+                    <span className="mt-0.5 block text-sm leading-tight text-ink-muted">
+                      {action.hint}
+                    </span>
+                  </span>
                 </Link>
               </li>
             ))}
@@ -630,7 +653,19 @@ export function DashboardClient({
         </nav>
       )}
 
-      <div className="order-9">
+      {/*
+        High on a phone, lower on a laptop. On a phone this grid is how you
+        get anywhere -- the sidebar is behind a button -- so it sits just
+        under the quick actions. On a laptop the sidebar is already on
+        screen, so the numbers come first and the grid acts as the band
+        between reading and digging.
+      */}
+      <div className="order-4 lg:order-5">
+        <Section title="Everything in your gym" />
+        <ModuleGrid sections={moduleSections} />
+      </div>
+
+      <div className="order-10">
         <TrendChart
           revenue={charts.revenue}
           attendance={charts.attendance}
@@ -639,7 +674,7 @@ export function DashboardClient({
         />
       </div>
 
-      <div className="order-10">
+      <div className="order-11">
         <CallList lists={callLists} canCollect={canCollect} gymName={gymName} />
       </div>
     </div>
