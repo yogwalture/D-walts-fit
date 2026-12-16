@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { memberHome } from '@gym/core';
+import { bannersForMember, memberHome } from '@gym/core';
 import { requireActor } from '@/lib/current-session';
 import { memberContextOf } from '@/lib/tenant';
 import { Badge, Card, rupees } from '@/components/ui';
+import { BannerPanel } from '@/components/banner-panel';
 import { CheckInPanel } from './check-in';
 import { MyDataButton } from './my-data';
 
@@ -27,7 +28,16 @@ const when = (value: string) =>
  */
 export default async function MyPage() {
   const { actor } = await requireActor('/my');
-  const home = await memberHome(memberContextOf(actor), actor.permissions);
+  const context = memberContextOf(actor);
+  const home = await memberHome(context, actor.permissions);
+
+  // Offers the gym is running that apply to this member. Fetched after the
+  // page's own figures rather than alongside them: a banner is the least
+  // important thing here, and it must never be the reason the membership
+  // card fails to load.
+  const banners = context.memberId
+    ? await bannersForMember(context, context.memberId).catch(() => [])
+    : [];
 
   const days = home.membership?.daysLeft ?? 0;
   const expiringSoon = home.membership !== null && days <= 7;
@@ -43,6 +53,10 @@ export default async function MyPage() {
           {home.member.branchName ? ` · ${home.member.branchName}` : ''}
         </p>
       </div>
+
+      {banners.map((banner) => (
+        <BannerPanel key={banner.id} banner={banner} />
+      ))}
 
       {home.membership ? (
         <Card>
@@ -161,6 +175,20 @@ export default async function MyPage() {
       >
         <p className="text-base text-ink-muted">
           Your plan, with what you lifted last time on every exercise.
+        </p>
+      </Card>
+
+      <Card
+        title="Refer a friend"
+        action={
+          <Link href="/my/refer" className="text-base text-accent hover:underline">
+            Open
+          </Link>
+        }
+      >
+        <p className="text-base text-ink-muted">
+          Free days on your own membership when somebody you send joins, and a record of what you
+          are owed.
         </p>
       </Card>
 
