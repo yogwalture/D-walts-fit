@@ -128,6 +128,8 @@ export const PERMISSIONS: PermissionDefinition[] = [
   p('crm.referral.read', 'View member referrals'),
   p('crm.referral.create', 'Record member referrals'),
   p('crm.referral.reward', 'Grant referral rewards'),
+  p('crm.banner.read', 'View promotional banners'),
+  p('crm.banner.manage', 'Create and retire promotional banners'),
 
   // --- fitness ------------------------------------------------------------
   p('fitness.exercise.read', 'View the exercise library'),
@@ -190,6 +192,8 @@ export const PERMISSIONS: PermissionDefinition[] = [
   p('self.class.book', 'Book classes'),
   p('self.video.read', 'Watch videos'),
   p('self.notification.read', 'View own notifications'),
+  p('self.referral.read', 'View own referrals'),
+  p('self.referral.create', 'Refer a friend'),
   p('self.export.create', 'Export own data'),
 
   // --- platform (super admin only) -----------------------------------------
@@ -300,6 +304,8 @@ export const ROLE_MATRIX: RoleDefinition[] = [
       ...branch('crm.lead.read', 'crm.lead.create', 'crm.lead.update', 'crm.followup.manage',
                 'crm.pipeline.read'),
       ...branch('crm.referral.read', 'crm.referral.create', 'crm.referral.reward'),
+      ...all('crm.banner.read'),
+      ...branch('crm.banner.manage'),
       ...all('fitness.exercise.read', 'fitness.exercise.manage', 'fitness.workout.read'),
       ...all('fitness.diet.read'),
       ...branch('fitness.workout.manage', 'fitness.workout.assign', 'fitness.assessment.read'),
@@ -334,6 +340,7 @@ export const ROLE_MATRIX: RoleDefinition[] = [
                 'finance.invoice.create'),
       ...branch('crm.lead.read', 'crm.lead.create', 'crm.lead.update', 'crm.followup.manage'),
       ...branch('crm.referral.read', 'crm.referral.create'),
+      ...branch('crm.banner.read'),
       ...branch('classes.class.read', 'classes.booking.read', 'classes.booking.manage'),
       ...branch('inventory.product.read', 'inventory.stock.manage', 'inventory.equipment.read'),
       ...branch('comms.message.send'),
