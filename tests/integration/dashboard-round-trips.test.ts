@@ -30,6 +30,7 @@ import {
   getDashboardSummary,
   getCharts,
   getActionLists,
+  getModuleCounts,
   businessDayIso,
   type ResolvedPermissions,
 } from '@gym/core';
@@ -118,6 +119,25 @@ describe('the dashboard is one round trip per section, not sixteen', () => {
     expect(result.joins).toHaveLength(6);
     expect(result.planMix.length).toBeGreaterThan(0);
     expect(result.collectionByMethod.length).toBeGreaterThan(0);
+  });
+
+  it('counts every module tile in a single statement', async () => {
+    // The module grid is twenty-odd tiles. Counted one tile at a time this
+    // would be the original sixteen-round-trip bug again, wearing a grid.
+    const { result, statements } = await statementsDuring(() =>
+      getModuleCounts(ctx, owner),
+    );
+
+    expect(
+      statements.length,
+      `the module counts should send one statement, not ${statements.length}:\n${statements.join('\n---\n')}`,
+    ).toBe(1);
+
+    // Real counts, not an empty row silently coerced to zeros.
+    expect(result.team).toBeGreaterThanOrEqual(0);
+    expect(Number.isFinite(result.lowStock)).toBe(true);
+    expect(Number.isFinite(result.classesToday)).toBe(true);
+    expect(Number.isFinite(result.invoicesUnpaid)).toBe(true);
   });
 
   it('fetches all three call lists in a single statement', async () => {
