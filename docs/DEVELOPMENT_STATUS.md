@@ -1681,3 +1681,78 @@ Not deployed, and not pushed. The push still needs one command run on the
 Mac — `cd ~/Downloads && bash push-to-github.command` — because the download
 stripped the file's executable bit and this session may not type into a
 terminal.
+
+**14 December 2026 — The registry that was never going to arrive, and three
+features built on top of it**
+
+The deploy applies migrations and never runs the seed. That was already known:
+diet plans shipped broken because `fitness.diet.*` existed only in the seed,
+and the fix at the time was to ship those six keys as a migration. It fixed the
+symptom.
+
+Counting the rest: **142 of the 148 permission keys, and all seven system roles,
+existed only in the seed.** The live database holds them because somebody ran a
+seed against it by hand at some point. A database built from migrations alone —
+a second region, a restored backup, a staging copy — came up with six
+permissions, no roles, and every page throwing on its permission guard.
+
+That was proved rather than argued: a scratch database built from migrations
+alone, counted. 148 permissions, 0 roles, 0 grants. The roles live only in the
+seed too, and the grants join to roles by key, so a registry migration without
+them inserts 148 permissions and not one grant — which is exactly what the
+first attempt did. With the roles block added, the fresh database matches a
+seeded one exactly: 148 / 7 / 323.
+
+A test now reads the migration SQL as text and fails if a key reaches the seed
+without reaching a migration. It earned its place twice the same afternoon: it
+caught two keys added for the member referral work, and then reported two keys
+missing from a migration that plainly contained them — it finds literals by
+pairing quote characters, and a comment reading "a member's reach" shifts every
+pairing after it by one. Comments are stripped before the scan now.
+
+This also closes the standing item that needed a workflow edit. The deploy still
+does not seed and now does not need to.
+
+On top of that, three things:
+
+**Insights.** The dashboard answers how today is going; reports answer what goes
+to the accountant. Neither answers whether the people whose membership ran out
+came back. So: renewal rate, cohort retention, enquiry conversion, revenue per
+active member, and when the gym is actually busy by weekday and hour. A renewal
+is a replacement membership the member bought within a week before the old one
+ended or thirty days after — seventy days later is somebody coming back, not
+renewing, and counting it would make a gym that loses people for two months at a
+time look like one that never loses anybody. A month with nothing to measure has
+no rate and carries no bar: 0% and nothing-happened look identical on a chart
+and mean opposite things.
+
+**Promotional banners.** An offer with a start and an end date that stops showing
+itself, rather than an announcement resent every few days until the offer ends.
+Text, not an image — there is still no object storage, and the logo in the
+database was the one documented exception. The button can only point inside the
+app, enforced in the contract, the service and a CHECK constraint. Audience
+words are imported from announcements rather than retyped, so "expiring" means
+one set of people everywhere; that rule now exists twice, as a query and as a
+function over a member already loaded, and a test builds a member in each state
+and asserts the two agree.
+
+**Refer a friend, from the member's side.** The engine shipped staff-only:
+reception could record "Anil sent his brother" and Anil could not. The referring
+member comes from the session and never from an argument. Ten outstanding at a
+time, because this form writes rows into the gym's enquiry list from outside the
+gym. The friend's number comes back masked.
+
+879 tests and 53 isolation checks pass; lint clean. Everything was looked at in a
+browser against a production build, which found what no test did: the y-axis was
+clipped so the renewal chart read "00%" where it meant 100%, the chart legend
+drew two black squares because the bars take their colour from a Tailwind class
+and the library reads its swatch off an unset prop, and thinning a crowded hour
+axis by blanking labels also blanked the key those bars were identified by, so
+twenty-four categories collapsed into four. All three fixed and re-checked.
+
+**Committed locally, not pushed, not deployed.** The git proxy still will not
+issue a credential for this repository, and the browser route used for the last
+five deploys — uploading through the GitHub web UI — is unavailable this
+session: the Chrome extension is not connected and the linked computer is
+offline. Adding the repository to this session's sources would remove the need
+for the browser route entirely.
