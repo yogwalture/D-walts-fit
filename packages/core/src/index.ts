@@ -30,6 +30,7 @@ export * from './platform/plan-features';
 export * from './platform/subscriptions';
 
 export * from './members/service';
+export * from './members/replace-list';
 export * from './members/import';
 export * from './memberships/plans';
 export * from './memberships/subscriptions';
