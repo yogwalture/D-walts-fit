@@ -340,6 +340,7 @@ export default async function DashboardPage({
       canSeeMoney={canSeeMoney}
       canCollect={holds(session, 'finance.payment.create')}
       canSeeLeads={holds(session, 'crm.lead.read')}
+      canSeeInsights={holds(session, 'analytics.report.read')}
       quickActions={quickActions}
       moduleSections={moduleSections}
       banners={banners

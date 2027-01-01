@@ -37,11 +37,12 @@ export function PhoneHero({ stats }: { stats: HeroStat[] }) {
   return (
     <section aria-label="Your gym right now" className="order-2 lg:hidden">
       <div className="grid grid-cols-2 gap-2.5">
-        {stats.map((stat) => (
+        {stats.map((stat, index) => (
           <Link
             key={stat.label}
             href={stat.href}
-            className={`flex flex-col justify-between rounded-card border bg-surface px-3.5 py-3 transition-colors active:bg-canvas ${
+            style={{ animationDelay: `${index * 45}ms` }}
+            className={`rise lift flex flex-col justify-between rounded-card border bg-surface px-3.5 py-3 ${
               stat.urgent ? 'border-accent/35' : 'border-line'
             }`}
           >
