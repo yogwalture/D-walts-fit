@@ -1,6 +1,6 @@
 # Development status
 
-Updated: 14 December 2026
+Updated: 1 January 2027
 Phase: **9 — Hardening**
 
 This file is the single honest record of what works, what does not, and what
@@ -78,6 +78,7 @@ only when real credentials have been used and a real call has succeeded.
 | Member list, search and filters | Server-side, scope-narrowed: a trainer's list is their own members |
 | Medical data | Not fetched at all without `members.medical.read` — not fetched then hidden |
 | Member edit and archive | Archive is a soft delete; invoices, payments and attendance survive |
+| Replace the member list | Archives every member and cancels live memberships in one transaction; invoices, payments and check-ins survive because their member link is set null. Gated by `members.member.purge`, demands the gym's name typed, writes `member.list_replaced` to the audit log. 10 integration tests; browser-verified against a production build — after a replace, Reports still showed ₹17,000.00 across 14 payments |
 | Membership plans | Per-plan price, tax rate, grace period, freeze allowance, transferability |
 | Quote endpoint | The same function the sale uses, so the counter and the invoice cannot disagree |
 | Selling and renewing | Subscription, invoice, lines, payment and member expiry in **one** transaction |
