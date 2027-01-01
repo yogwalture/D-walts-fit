@@ -94,7 +94,7 @@ export function TrendChart({
     <section aria-labelledby="trend-heading" className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-3">
         <h2 id="trend-heading" className="text-lg font-semibold tracking-tight text-ink">
-          Last six months
+          Last twelve months
         </h2>
 
         <div
