@@ -249,6 +249,13 @@ const NAVIGATION: NavSection[] = [
         permission: 'org.export.create',
         built: true,
       },
+      {
+        href: '/settings/member-list',
+        icon: 'members',
+        label: 'Replace member list',
+        permission: 'members.member.purge',
+        built: true,
+      },
       { href: '/settings/security', icon: 'security', label: 'Security', built: true },
     ],
   },
