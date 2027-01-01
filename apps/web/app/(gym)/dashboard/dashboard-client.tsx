@@ -11,6 +11,7 @@ import { ModuleGrid, type ModuleSection } from './module-grid';
 import { GrowthChart } from './growth-chart';
 import { MixCharts, type MixRow } from './mix-charts';
 import { BannerStrip, type DashboardBanner } from './banner-strip';
+import { PhoneHero, type HeroStat } from './phone-hero';
 import { NavIcon } from '@/components/nav-icons';
 
 /**
@@ -110,6 +111,8 @@ export function DashboardClient({
   const [lists, setLists] = useState(initial.lists);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** Phone only: whether the navigation grid and the softer figures show. */
+  const [showAll, setShowAll] = useState(false);
 
   // A slow answer for a range nobody is looking at any more must not land
   // on top of a fast answer for the one they are.
@@ -397,6 +400,47 @@ export function DashboardClient({
     : [];
 
   /*
+   * The phone's first screen.
+   *
+   * Drawn from the same summary as every band below, so there is no second
+   * source of truth to drift — only a different order for a different
+   * screen. Money is dropped for a role that may not see it, leaving three,
+   * which the grid handles.
+   */
+  const heroStats: HeroStat[] = [
+    {
+      label: 'Live members',
+      value: n(summary.members.active),
+      href: '/members',
+      icon: 'members',
+    },
+    {
+      label: 'Expiring',
+      value: n(summary.members.expiringIn7Days),
+      href: '/memberships/subscriptions?filter=expiring',
+      icon: 'subscriptions',
+      urgent: summary.members.expiringIn7Days > 0,
+    },
+    ...(canSeeMoney
+      ? [
+          {
+            label: 'Owed to you',
+            value: rupees(summary.money.outstanding),
+            href: '/finance/invoices?status=unpaid',
+            icon: 'invoices',
+            urgent: Number(summary.money.outstanding) > 0,
+          },
+        ]
+      : []),
+    {
+      label: 'In today',
+      value: n(summary.attendance.today),
+      href: '/attendance/today',
+      icon: 'checkin',
+    },
+  ];
+
+  /*
    * The books, for all time.
    *
    * Kept apart from the figures above because they answer a different
@@ -519,13 +563,24 @@ export function DashboardClient({
      * then chase, then read: quick actions, what needs you, and the
      * figures after. Same markup, same data — only the order moves.
      */
-    <div className="mx-auto flex max-w-5xl flex-col gap-12 pb-4">
-      <header className="order-1 flex flex-wrap items-end justify-between gap-4">
+    <div className="mx-auto flex max-w-5xl flex-col gap-7 pb-4 lg:gap-12">
+      {/*
+        Twelve blocks at gap-12 is thirty-six rem of deliberate whitespace.
+        On a laptop that is the rhythm of the page; on a phone it was most
+        of a screen's worth of scrolling spent on nothing, so the phone gets
+        a tighter one.
+      */}
+      <header className="order-1 flex flex-wrap items-end justify-between gap-3 lg:gap-4">
         <div className="min-w-0">
-          <h1 className="text-[1.75rem] font-semibold tracking-tight text-ink sm:text-3xl">
+          {/*
+            One line on a phone. "Good afternoon, Yogeshwar" at 1.75rem
+            wrapped to two lines and took a third of the first screen —
+            a greeting is not worth a third of the screen.
+          */}
+          <h1 className="truncate text-xl font-semibold tracking-tight text-ink sm:text-3xl">
             {greeting}, {firstName}
           </h1>
-          <p className="mt-1 text-base text-ink-muted">
+          <p className="mt-0.5 text-sm text-ink-muted lg:mt-1 lg:text-base">
             {gymName}
             <span aria-hidden className="mx-1.5 text-ink-subtle">
               ·
@@ -535,12 +590,12 @@ export function DashboardClient({
           </p>
         </div>
 
-        <label className="flex w-full items-center gap-2 text-sm text-ink-muted sm:w-auto">
+        <label className="flex items-center gap-2 text-sm text-ink-muted">
           <span className="sr-only sm:not-sr-only">Showing</span>
           <select
             value={range}
             onChange={(event) => pick(event.target.value)}
-            className="input min-h-11 w-full sm:min-h-0 sm:w-auto sm:py-1.5"
+            className="input min-h-11 w-auto py-1.5 sm:min-h-0"
             aria-label="Date range"
           >
             {RANGES.map((option) => (
@@ -551,6 +606,8 @@ export function DashboardClient({
           </select>
         </label>
       </header>
+
+      <PhoneHero stats={heroStats} />
 
       <BannerStrip banners={banners} />
 
@@ -594,22 +651,14 @@ export function DashboardClient({
         </section>
       )}
 
-      <div className="order-5 lg:order-3">
+      <div className="order-7 lg:order-3">
         <Section title="Today" href="/attendance/today" />
         <Figures figures={todayFigures} busy={busy} />
       </div>
 
-      <div className="order-6 lg:order-4">
+      <div className="order-4 lg:order-4">
         <Section title="Needs you today" />
         <NeedsYou items={items} />
-      </div>
-
-      <div className="order-7 lg:order-6">
-        <Section title="Worth a message" href="/members" />
-        {/* Three across, not four: six figures in a four-column grid leave
-            two stranded on a second row, which reads as a layout that ran
-            out rather than one that was laid out. */}
-        <Figures figures={reachFigures} busy={busy} columns={3} />
       </div>
 
       <div className="order-8 lg:order-7">
@@ -630,13 +679,13 @@ export function DashboardClient({
       )}
 
       {quickActions.length > 0 && (
-        <nav aria-label="Quick actions" className="order-3 lg:order-9">
-          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <nav aria-label="Quick actions" className="order-12 lg:order-9">
+          <ul className="grid grid-cols-4 gap-2 sm:gap-3">
             {quickActions.map((action) => (
               <li key={action.href}>
                 <Link
                   href={action.href}
-                  className="flex h-full min-h-[4.5rem] items-center gap-3 rounded-card border border-line bg-surface px-4 py-3.5 transition-all hover:-translate-y-0.5 hover:border-accent hover:shadow-card active:border-accent active:bg-canvas sm:min-h-0"
+                  className="flex h-full flex-col items-center gap-1.5 rounded-card border border-line bg-surface px-2 py-3 text-center transition-all hover:-translate-y-0.5 hover:border-accent hover:shadow-card active:border-accent active:bg-canvas sm:min-h-[4.5rem] sm:flex-row sm:gap-3 sm:px-4 sm:py-3.5 sm:text-left"
                 >
                   {/* The same square the module tiles use, so the row reads
                       as part of the same screen rather than four leftover
@@ -649,10 +698,13 @@ export function DashboardClient({
                       mo…" and "What is in th…", which is worse than two
                       lines. The tile has the height to spare. */}
                   <span className="min-w-0">
-                    <span className="block text-base font-semibold leading-tight text-ink">
+                    <span className="block text-xs font-semibold leading-tight text-ink sm:text-base">
                       {action.label}
                     </span>
-                    <span className="mt-0.5 block text-sm leading-tight text-ink-muted">
+                    {/* The hint explains the tile on a laptop. On a phone
+                        four of them wrapped to three lines each and turned
+                        a shortcut row into half a screen. */}
+                    <span className="mt-0.5 hidden text-sm leading-tight text-ink-muted sm:block">
                       {action.hint}
                     </span>
                   </span>
@@ -664,18 +716,53 @@ export function DashboardClient({
       )}
 
       {/*
-        High on a phone, lower on a laptop. On a phone this grid is how you
-        get anywhere -- the sidebar is behind a button -- so it sits just
-        under the quick actions. On a laptop the sidebar is already on
-        screen, so the numbers come first and the grid acts as the band
-        between reading and digging.
+        Everything else, folded away on a phone.
+ 
+        The module grid is navigation, and a phone already has the bottom
+        bar and More for that — twenty-odd tiles were four screens of
+        scrolling between the owner and their own charts. On a laptop the
+        sidebar is on screen and these read as the band between the numbers
+        and the detail, so there they stay open and in their old place.
       */}
-      <div className="order-4 lg:order-5">
-        <Section title="Everything in your gym" />
-        <ModuleGrid sections={moduleSections} />
+      <div className="order-last lg:order-5">
+        <button
+          type="button"
+          onClick={() => setShowAll((current) => !current)}
+          aria-expanded={showAll}
+          className="mb-3 flex w-full items-center justify-between rounded-card border border-line bg-surface px-4 py-3 text-base font-medium text-ink active:bg-canvas lg:hidden"
+        >
+          {showAll ? 'Hide the rest' : 'Everything in your gym'}
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden
+            className={`h-4 w-4 text-ink-subtle transition-transform ${showAll ? 'rotate-180' : ''}`}
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </button>
+
+        <div className={`${showAll ? 'block' : 'hidden'} space-y-10 lg:block lg:space-y-0`}>
+          <div>
+            <Section title="Everything in your gym" />
+            <ModuleGrid sections={moduleSections} />
+          </div>
+
+          <div className="lg:mt-12">
+            <Section title="Worth a message" href="/members" />
+            {/* Three across, not four: six figures in a four-column grid
+                leave two stranded on a second row, which reads as a layout
+                that ran out rather than one that was laid out. */}
+            <Figures figures={reachFigures} busy={busy} columns={3} />
+          </div>
+        </div>
       </div>
 
-      <div className="order-10 card p-5">
+      <div className="order-6 card p-5 lg:order-10">
         <TrendChart
           revenue={charts.revenue}
           attendance={charts.attendance}
@@ -689,11 +776,11 @@ export function DashboardClient({
         progressively narrower questions: is the gym growing, who is on
         what, and where the money came from.
       */}
-      <div className="order-11">
+      <div className="order-5 lg:order-11">
         <GrowthChart joins={charts.joins} expiries={charts.expiries} />
       </div>
 
-      <div className="order-12">
+      <div className="order-10 lg:order-12">
         <MixCharts
           planMix={charts.planMix}
           collectionByMethod={charts.collectionByMethod}
@@ -704,7 +791,7 @@ export function DashboardClient({
       {/* order-last, not order-13: Tailwind's scale stops at 12, so an
           order-13 is not a class at all — it falls back to 0 and the call
           list jumps above the greeting. */}
-      <div className="order-last">
+      <div className="order-11 lg:order-last">
         <CallList lists={callLists} canCollect={canCollect} gymName={gymName} />
       </div>
     </div>
