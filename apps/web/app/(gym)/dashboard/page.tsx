@@ -3,6 +3,7 @@ import Link from 'next/link';
 import {
   getDashboardSummary,
   getCharts,
+  listBanners,
   getActionLists,
   getModuleCounts,
   type DateRangeKey,
@@ -53,11 +54,23 @@ export default async function DashboardPage({
 
   const canSeeMoney = holds(session, 'finance.payment.read');
 
-  const [summary, charts, lists, modules] = await Promise.all([
+  const [summary, charts, lists, modules, banners] = await Promise.all([
     getDashboardSummary(ctx, actor.permissions, { range }),
-    getCharts(ctx, actor.permissions, { months: 6 }),
+    getCharts(ctx, actor.permissions, { months: 12 }),
     getActionLists(ctx, actor.permissions, { limit: 8 }),
     getModuleCounts(ctx, actor.permissions),
+    /*
+     * The gym's own live offers, on the gym's own dashboard.
+     *
+     * They already go to members; staff had no way to see what the gym is
+     * currently promoting without opening the banners screen, which is how
+     * a receptionist ends up not knowing about the offer a member is
+     * ringing about. Nothing is invented here — an empty list draws
+     * nothing at all.
+     */
+    holds(session, 'crm.banner.read')
+      ? listBanners(ctx, actor.permissions).catch(() => [])
+      : Promise.resolve([]),
   ]);
 
   const firstName = session.user.fullName.split(' ')[0] ?? session.user.fullName;
@@ -329,6 +342,16 @@ export default async function DashboardPage({
       canSeeLeads={holds(session, 'crm.lead.read')}
       quickActions={quickActions}
       moduleSections={moduleSections}
+      banners={banners
+        .filter((banner) => banner.state === 'live')
+        .slice(0, 3)
+        .map((banner) => ({
+          id: banner.id,
+          title: banner.title,
+          body: banner.body,
+          ctaLabel: banner.ctaLabel,
+          ctaUrl: banner.ctaUrl,
+        }))}
     />
   );
 }

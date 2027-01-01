@@ -8,6 +8,9 @@ import { NeedsYou, type Item } from './needs-you';
 import { TrendChart, type SeriesPoint } from './trend-chart';
 import { CallList, type ListKey, type Row } from './call-list';
 import { ModuleGrid, type ModuleSection } from './module-grid';
+import { GrowthChart } from './growth-chart';
+import { MixCharts, type MixRow } from './mix-charts';
+import { BannerStrip, type DashboardBanner } from './banner-strip';
 import { NavIcon } from '@/components/nav-icons';
 
 /**
@@ -35,6 +38,9 @@ export interface Charts {
   revenue: SeriesPoint[];
   attendance: SeriesPoint[];
   joins: SeriesPoint[];
+  expiries: SeriesPoint[];
+  planMix: MixRow[];
+  collectionByMethod: MixRow[];
 }
 
 export interface Lists {
@@ -85,6 +91,7 @@ export function DashboardClient({
   canSeeLeads,
   quickActions,
   moduleSections,
+  banners,
 }: {
   initial: { range: string; summary: Summary; charts: Charts; lists: Lists };
   greeting: string;
@@ -95,6 +102,7 @@ export function DashboardClient({
   canSeeLeads: boolean;
   quickActions: Array<{ href: string; icon: string; label: string; hint: string }>;
   moduleSections: ModuleSection[];
+  banners: DashboardBanner[];
 }) {
   const [range, setRange] = useState(initial.range);
   const [summary, setSummary] = useState(initial.summary);
@@ -116,7 +124,7 @@ export function DashboardClient({
       try {
         const [s, c, l] = await Promise.all([
           fetch(`/api/v1/dashboard?range=${next}`).then((r) => r.json()),
-          fetch('/api/v1/dashboard/charts?months=6').then((r) => r.json()),
+          fetch('/api/v1/dashboard/charts?months=12').then((r) => r.json()),
           fetch('/api/v1/dashboard/actions?limit=8').then((r) => r.json()),
         ]);
 
@@ -544,6 +552,8 @@ export function DashboardClient({
         </label>
       </header>
 
+      <BannerStrip banners={banners} />
+
       {failed && (
         <p className="order-2 rounded-card border border-line bg-surface px-5 py-3 text-base text-danger">
           Those figures did not load.{' '}
@@ -665,7 +675,7 @@ export function DashboardClient({
         <ModuleGrid sections={moduleSections} />
       </div>
 
-      <div className="order-10">
+      <div className="order-10 card p-5">
         <TrendChart
           revenue={charts.revenue}
           attendance={charts.attendance}
@@ -674,7 +684,27 @@ export function DashboardClient({
         />
       </div>
 
+      {/*
+        Growth, then the two splits. In this order because they answer
+        progressively narrower questions: is the gym growing, who is on
+        what, and where the money came from.
+      */}
       <div className="order-11">
+        <GrowthChart joins={charts.joins} expiries={charts.expiries} />
+      </div>
+
+      <div className="order-12">
+        <MixCharts
+          planMix={charts.planMix}
+          collectionByMethod={charts.collectionByMethod}
+          canSeeMoney={canSeeMoney}
+        />
+      </div>
+
+      {/* order-last, not order-13: Tailwind's scale stops at 12, so an
+          order-13 is not a class at all — it falls back to 0 and the call
+          list jumps above the greeting. */}
+      <div className="order-last">
         <CallList lists={callLists} canCollect={canCollect} gymName={gymName} />
       </div>
     </div>

@@ -39,6 +39,12 @@ const FIELDS: Array<{ value: string; label: string }> = [
   { value: 'emergencyContactPhone', label: 'Emergency number' },
   { value: 'occupation', label: 'Occupation' },
   { value: 'notes', label: 'Notes' },
+  { value: 'planName', label: 'Plan' },
+  { value: 'membershipStart', label: 'Membership start' },
+  { value: 'membershipEnd', label: 'Membership end' },
+  { value: 'amountTotal', label: 'Total amount' },
+  { value: 'amountPaid', label: 'Amount paid' },
+  { value: 'amountDue', label: 'Amount due' },
 ];
 
 interface Preview {
@@ -51,11 +57,22 @@ interface Preview {
   duplicateRows: number;
   invalidRows: number;
   truncated: boolean;
+  membership: {
+    rows: number;
+    live: number;
+    expired: number;
+    totalAmount: string;
+    paidAmount: string;
+    dueAmount: string;
+    plansToCreate: Array<{ name: string; duration: string; price: string }>;
+    unreadable: number;
+  };
   sample: Array<{
     rowNumber: number;
     status: string;
     parsed: Record<string, string>;
-    issues: Array<{ field: string; issue: string }>;
+    membership: { planName: string; startDate: string; endDate: string } | null;
+    issues: Array<{ field: string; issue: string; severity?: string }>;
     duplicateOf: { id: string; name: string; memberCode: string } | null;
   }>;
 }
@@ -71,7 +88,11 @@ export function ImportWizard() {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ created: number; remaining: number } | null>(null);
-  const [done, setDone] = useState<{ created: number; skipped: number } | null>(null);
+  const [done, setDone] = useState<{
+    created: number;
+    skipped: number;
+    memberships: number;
+  } | null>(null);
 
   async function upload(chosen: File, map?: Record<string, string>) {
     setBusy(true);
@@ -130,7 +151,11 @@ export function ImportWizard() {
       setProgress({ created: result.created, remaining: result.remaining });
 
       if (!result.hasMore) {
-        setDone({ created: result.created, skipped: result.skipped });
+        setDone({
+          created: result.created,
+          skipped: result.skipped,
+          memberships: result.membershipsCreated ?? 0,
+        });
         break;
       }
     }
@@ -147,8 +172,9 @@ export function ImportWizard() {
           {done.created.toLocaleString('en-IN')} members imported
         </h2>
         <p className="mt-1 text-base text-ink-muted">
-          They are on your members list now, marked inactive until you sell them a membership —
-          so your dashboard shows what people have actually paid for.
+          {done.memberships > 0
+            ? `${done.memberships.toLocaleString('en-IN')} memberships came across with them, each billed and receipted on its own dates — so your reports read the same as your register.`
+            : 'They are on your members list now, marked inactive until you sell them a membership — so your dashboard shows what people have actually paid for.'}
           {done.skipped > 0 && ` ${done.skipped} rows were skipped.`}
         </p>
         <div className="mt-4 flex items-center gap-3">
@@ -206,6 +232,64 @@ export function ImportWizard() {
           )}
         </div>
 
+        {preview.membership.rows > 0 && (
+          <div className="card p-5">
+            <h3 className="text-base font-semibold text-ink">
+              Memberships in this file
+            </h3>
+            <p className="mt-0.5 text-base text-ink-muted">
+              {preview.membership.rows.toLocaleString('en-IN')} of these rows carry a plan and
+              dates, so the membership, its bill and what was paid come across with the member.
+            </p>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <Count label="Still live" value={preview.membership.live} tone="good" />
+              <Count label="Already expired" value={preview.membership.expired} tone="warn" />
+              <Count label="Dates unreadable" value={preview.membership.unreadable} tone="bad" />
+            </div>
+
+            <dl className="mt-4 grid gap-3 text-base sm:grid-cols-3">
+              <div className="rounded-control bg-surface-sunken px-3.5 py-2.5">
+                <dt className="text-sm text-ink-muted">Billed</dt>
+                <dd className="tabular-nums font-semibold text-ink">₹{preview.membership.totalAmount}</dd>
+              </div>
+              <div className="rounded-control bg-surface-sunken px-3.5 py-2.5">
+                <dt className="text-sm text-ink-muted">Collected</dt>
+                <dd className="tabular-nums font-semibold text-ink">₹{preview.membership.paidAmount}</dd>
+              </div>
+              <div className="rounded-control bg-surface-sunken px-3.5 py-2.5">
+                <dt className="text-sm text-ink-muted">Still owed</dt>
+                <dd className="tabular-nums font-semibold text-ink">₹{preview.membership.dueAmount}</dd>
+              </div>
+            </dl>
+
+            <p className="mt-3 text-sm text-ink-muted">
+              A membership whose end date has passed is imported as expired, whatever the file
+              calls it — so the dashboard tells the truth from the first minute.
+            </p>
+
+            {preview.membership.plansToCreate.length > 0 && (
+              <div className="mt-4 rounded-control bg-amber-50 px-3.5 py-2.5 ring-1 ring-inset ring-amber-200">
+                <p className="text-base font-medium text-amber-900">
+                  {preview.membership.plansToCreate.length} plan
+                  {preview.membership.plansToCreate.length === 1 ? '' : 's'} will be created
+                </p>
+                <ul className="mt-1 space-y-0.5 text-sm text-amber-900">
+                  {preview.membership.plansToCreate.map((plan) => (
+                    <li key={plan.name}>
+                      {plan.name} — {plan.duration}, ₹{plan.price}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1.5 text-sm text-amber-800">
+                  Priced at what your own list charges for it most often. Change it later in
+                  Membership plans; every imported membership keeps the amount on its own row.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className="card p-5">
           <h3 className="text-base font-semibold text-ink">Which column is which</h3>
           <p className="mt-0.5 text-base text-ink-muted">
@@ -259,6 +343,7 @@ export function ImportWizard() {
                   <th className="px-5 py-2 text-sm font-semibold text-ink-muted">Row</th>
                   <th className="px-5 py-2 text-sm font-semibold text-ink-muted">Name</th>
                   <th className="px-5 py-2 text-sm font-semibold text-ink-muted">Mobile</th>
+                  <th className="px-5 py-2 text-sm font-semibold text-ink-muted">Membership</th>
                   <th className="px-5 py-2 text-sm font-semibold text-ink-muted">Status</th>
                 </tr>
               </thead>
@@ -273,6 +358,18 @@ export function ImportWizard() {
                     </td>
                     <td className="px-5 py-2 tabular-nums text-ink">
                       {row.parsed.phone ?? <span className="text-ink-subtle">—</span>}
+                    </td>
+                    <td className="px-5 py-2 text-sm text-ink-muted">
+                      {row.membership ? (
+                        <>
+                          <span className="text-ink">{row.membership.planName}</span>{' '}
+                          <span className="whitespace-nowrap">
+                            to {row.membership.endDate}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-ink-subtle">—</span>
+                      )}
                     </td>
                     <td className="px-5 py-2">
                       {row.status === 'VALID' ? (

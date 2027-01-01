@@ -3413,6 +3413,8 @@ model MemberImport {
   invalidRows   Int @default(0)
   createdCount  Int @default(0)
   skippedCount  Int @default(0)
+  /// Memberships created from the file, alongside the members themselves.
+  membershipCount Int @default(0)
 
   failureReason String?
 

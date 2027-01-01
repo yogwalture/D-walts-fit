@@ -1,10 +1,20 @@
 import { withTenant } from '@gym/db';
 import { AppError } from '../errors';
 import { writeAudit } from '../audit/log';
-import { requirePermission, type ResolvedPermissions } from '../rbac/engine';
+import { can, requirePermission, type ResolvedPermissions } from '../rbac/engine';
 import { allocateMemberCode } from '../shared/sequences';
-import { startOfDay } from '../shared/dates';
+import { isOnOrAfter, startOfDay, today } from '../shared/dates';
+import { toRupees } from '../shared/money';
 import { readSpreadsheet, SpreadsheetError, type SheetTable } from '../shared/spreadsheet';
+import {
+  createImportedMembership,
+  parseMembershipCells,
+  parsePlanLabel,
+  planShapeFromDates,
+  resolveImportPlan,
+  type ParsedMembership,
+  type PlanShape,
+} from './import-membership';
 
 /**
  * Bringing a gym's existing members in from a spreadsheet.
@@ -59,7 +69,14 @@ export type ImportField =
   | 'emergencyContactName'
   | 'emergencyContactPhone'
   | 'occupation'
-  | 'notes';
+  | 'notes'
+  // The membership the row already holds. See ./import-membership.
+  | 'planName'
+  | 'membershipStart'
+  | 'membershipEnd'
+  | 'amountTotal'
+  | 'amountPaid'
+  | 'amountDue';
 
 /**
  * What a header has to look like for a column to be recognised.
@@ -99,10 +116,82 @@ const HEADER_SYNONYMS: Record<ImportField, string[]> = {
   ],
   occupation: ['occupation', 'profession', 'job', 'work'],
   notes: ['notes', 'note', 'remarks', 'comment', 'comments'],
+
+  // --- the membership on the row ----------------------------------------
+  // Declared before planName so that "Membership Start" cannot be taken by
+  // planName's "membership" on the substring pass.
+  membershipStart: [
+    'membershipstart', 'membershipstartdate', 'membershipfrom', 'packagestart',
+    'subscriptionstart', 'validfrom', 'fromdate', 'periodfrom',
+  ],
+  membershipEnd: [
+    'membershipend', 'membershipenddate', 'membershipto', 'packageend',
+    'subscriptionend', 'enddate', 'expiry', 'expirydate', 'expireson',
+    'validtill', 'validupto', 'validuntil', 'todate', 'periodto',
+  ],
+  planName: ['plan', 'planname', 'package', 'packagename', 'membership', 'membershipplan', 'scheme'],
+  amountTotal: [
+    'total', 'totalamount', 'amount', 'totalfees', 'fees', 'fee', 'packageamount',
+    'grandtotal', 'price', 'charges',
+  ],
+  amountPaid: ['paid', 'amountpaid', 'paidamount', 'received', 'receivedamount', 'collected'],
+  amountDue: ['due', 'amountdue', 'dueamount', 'balance', 'outstanding', 'pending', 'remaining'],
 };
+
+/** The columns that make a row carry a membership rather than just a member. */
+export const MEMBERSHIP_FIELDS: ImportField[] = [
+  'planName',
+  'membershipStart',
+  'membershipEnd',
+  'amountTotal',
+  'amountPaid',
+  'amountDue',
+];
 
 const normaliseHeader = (header: string): string =>
   header.toLowerCase().replace(/[^a-z0-9]/g, '');
+
+/**
+ * The price to give a plan the import has to create.
+ *
+ * The most common amount charged for that plan in the file, not the average:
+ * a register's averages are dragged around by the one member who paid a
+ * special rate, while the number that appears most often is the counter
+ * price. The plan's price is only a default for future sales anyway — every
+ * imported membership records the amount its own row states.
+ */
+function modalPrice(prices: number[]): number {
+  const counts = new Map<number, number>();
+  for (const price of prices) counts.set(price, (counts.get(price) ?? 0) + 1);
+  let best = prices[0] ?? 0;
+  let bestCount = 0;
+  for (const [price, count] of counts) {
+    if (count > bestCount || (count === bestCount && price < best)) {
+      best = price;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+/**
+ * How long a plan runs: from its name where the name says, from the dates on
+ * its rows where it does not ("Gold" is a name, not a length).
+ */
+function planShapeFromLabelOrRows(
+  label: string,
+  rows: Array<{ parsed: ParsedRow }>,
+): PlanShape {
+  const fromLabel = parsePlanLabel(label);
+  if (fromLabel) return fromLabel;
+
+  const sample = rows.find(
+    (row) => row.parsed.membership?.planName.toLowerCase() === label.toLowerCase(),
+  )?.parsed.membership;
+
+  if (!sample) return { durationUnit: 'MONTH', durationValue: 1 };
+  return planShapeFromDates(startOfDay(sample.startDate), startOfDay(sample.endDate));
+}
 
 /**
  * Guesses which column is which, and is honest about guessing.
@@ -188,12 +277,34 @@ export interface ParsedRow {
   emergencyContactPhone?: string;
   occupation?: string;
   notes?: string;
+  /**
+   * The membership the row already holds, where the file carries one.
+   *
+   * Parsed at staging time and stored with the row, so the commit does not
+   * re-read the spreadsheet — the file is gone by then.
+   */
+  membership?: ParsedMembership;
 }
 
 export interface RowIssue {
   field: string;
   issue: string;
+  /**
+   * Whether this stops the row being imported.
+   *
+   * A missing name or an unreadable mobile number is an error: there is no
+   * member to create. A membership whose dates will not parse is a warning
+   * — the person is still a member of this gym, and a gym would far rather
+   * have them in the system with the dates to fix than lose the row
+   * entirely. Absent means error, so every issue written before this
+   * existed keeps behaving exactly as it did.
+   */
+  severity?: 'error' | 'warning';
 }
+
+/** Issues that stop a row. Everything else is reported and imported anyway. */
+export const blockingIssues = (issues: RowIssue[]): RowIssue[] =>
+  issues.filter((issue) => issue.severity !== 'warning');
 
 /**
  * An Indian mobile number, however the spreadsheet wrote it.
@@ -374,6 +485,28 @@ export function parseRow(
     if (value) parsed[field] = value.slice(0, 500);
   }
 
+  // --- the membership it already holds ----------------------------------
+  const membership = parseMembershipCells(
+    {
+      planName: raw.planName,
+      membershipStart: raw.membershipStart,
+      membershipEnd: raw.membershipEnd,
+      amountTotal: raw.amountTotal,
+      amountPaid: raw.amountPaid,
+      amountDue: raw.amountDue,
+    },
+    normaliseDate,
+  );
+  if (membership.membership) parsed.membership = membership.membership;
+  issues.push(...membership.issues);
+
+  // A membership that cannot be read is not a reason to leave the member
+  // out: the gym would rather have the person and fix the dates than lose
+  // both. The issue is still reported against their row.
+  if (!parsed.joiningDate && membership.membership) {
+    parsed.joiningDate = membership.membership.startDate;
+  }
+
   return { parsed, issues };
 }
 
@@ -389,11 +522,33 @@ export interface ImportPreview {
   duplicateRows: number;
   invalidRows: number;
   truncated: boolean;
+  /**
+   * What the file says about memberships, where it says anything.
+   *
+   * Shown before anything is created, because "263 members" and "263
+   * members carrying 263 memberships worth ₹11,01,100, of which 74 are
+   * still live" are very different imports, and the second one is the one
+   * a gym needs to check.
+   */
+  membership: {
+    rows: number;
+    live: number;
+    expired: number;
+    totalAmount: string;
+    paidAmount: string;
+    dueAmount: string;
+    /** Plans in the file that this gym does not have yet. */
+    plansToCreate: Array<{ name: string; duration: string; price: string }>;
+    /** Rows whose membership could not be read; the member still imports. */
+    unreadable: number;
+  };
   /** The first rows, as they would be imported, for the user to eyeball. */
   sample: Array<{
     rowNumber: number;
     status: string;
     parsed: ParsedRow;
+    /** Lifted out of `parsed` so the preview table can show it directly. */
+    membership: ParsedMembership | null;
     issues: RowIssue[];
     duplicateOf: { id: string; name: string; memberCode: string } | null;
   }>;
@@ -449,6 +604,19 @@ export async function stageImport(
     );
   }
 
+  /**
+   * Selling is a separate permission from registering.
+   *
+   * A file that carries plans and amounts creates memberships, invoices and
+   * payments — the same records a sale at the desk creates. Whoever may
+   * import members is not automatically whoever may sell them memberships,
+   * so the mapping decides which permission the import needs, and says so
+   * before a file is staged rather than failing halfway through a commit.
+   */
+  if (mapped.some((field) => MEMBERSHIP_FIELDS.includes(field))) {
+    requirePermission(permissions, 'memberships.subscription.create');
+  }
+
   return withTenant(ctx, async (tx) => {
     const record = await tx.memberImport.create({
       data: {
@@ -496,7 +664,7 @@ export async function stageImport(
       let status: 'VALID' | 'INVALID' | 'DUPLICATE' = 'VALID';
       let duplicateOfMemberId: string | null = null;
 
-      if (issues.length > 0) {
+      if (blockingIssues(issues).length > 0) {
         status = 'INVALID';
       } else if (row.parsed.phone) {
         const already = byPhone.get(row.parsed.phone);
@@ -579,6 +747,51 @@ export async function stageImport(
         : [];
     const duplicateById = new Map(duplicates.map((member) => [member.id, member]));
 
+    // --- what the file says about memberships ---------------------------
+    const asOf = today();
+    const withMembership = prepared.filter((row) => row.parsed.membership);
+    const existingPlans = await tx.membershipPlan.findMany({
+      where: { deletedAt: null },
+      select: { name: true },
+      take: 200,
+    });
+    const haveplan = new Set(existingPlans.map((plan: { name: string }) => plan.name.toLowerCase()));
+
+    let liveCount = 0;
+    let totalPaise = 0;
+    let paidPaise = 0;
+    const planPrices = new Map<string, number[]>();
+
+    for (const row of withMembership) {
+      const membership = row.parsed.membership!;
+      if (isOnOrAfter(startOfDay(membership.endDate), asOf)) liveCount += 1;
+      totalPaise += membership.totalPaise;
+      paidPaise += membership.paidPaise;
+      const key = membership.planName.toLowerCase();
+      if (!haveplan.has(key)) {
+        const prices = planPrices.get(membership.planName) ?? [];
+        prices.push(membership.totalPaise);
+        planPrices.set(membership.planName, prices);
+      }
+    }
+
+    const plansToCreate = [...planPrices.entries()].map(([name, prices]) => {
+      const shape = planShapeFromLabelOrRows(name, withMembership);
+      return {
+        name,
+        duration: `${shape.durationValue} ${shape.durationUnit.toLowerCase()}${
+          shape.durationValue === 1 ? '' : 's'
+        }`,
+        price: toRupees(modalPrice(prices)),
+      };
+    });
+
+    const unreadable = prepared.filter(
+      (row) =>
+        !row.parsed.membership &&
+        row.issues.some((issue) => issue.severity === 'warning'),
+    ).length;
+
     return {
       importId: record.id,
       filename: input.filename,
@@ -589,6 +802,16 @@ export async function stageImport(
       duplicateRows,
       invalidRows,
       truncated: table.truncated,
+      membership: {
+        rows: withMembership.length,
+        live: liveCount,
+        expired: withMembership.length - liveCount,
+        totalAmount: toRupees(totalPaise),
+        paidAmount: toRupees(paidPaise),
+        dueAmount: toRupees(Math.max(0, totalPaise - paidPaise)),
+        plansToCreate,
+        unreadable,
+      },
        
       sample: sample.map((row: any) => {
         const duplicate = row.duplicateOfMemberId
@@ -598,6 +821,7 @@ export async function stageImport(
           rowNumber: row.rowNumber,
           status: row.status,
           parsed: (row.parsed ?? {}) as ParsedRow,
+          membership: ((row.parsed ?? {}) as ParsedRow).membership ?? null,
           issues: (row.issues ?? []) as RowIssue[],
           duplicateOf: duplicate
             ? {
@@ -618,6 +842,8 @@ export interface CommitResult {
   importId: string;
   status: string;
   created: number;
+  /** Memberships created alongside the members, from the file's own dates. */
+  membershipsCreated: number;
   skipped: number;
   remaining: number;
   /** True when there is more to do and this should be called again. */
@@ -666,6 +892,7 @@ export async function commitImport(
   meta: { ipAddress?: string } = {},
 ): Promise<CommitResult> {
   requirePermission(permissions, 'members.member.create');
+  const maySell = can(permissions, 'memberships.subscription.create');
 
   const batchSize = Math.min(Math.max(input.batchSize ?? 200, 1), 500);
   const skip = new Set(input.skipRows ?? []);
@@ -679,6 +906,7 @@ export async function commitImport(
         branchId: true,
         createdCount: true,
         skippedCount: true,
+        membershipCount: true,
       },
     });
     if (!record) throw new AppError('NOT_FOUND', 'That import was not found.');
@@ -753,6 +981,24 @@ export async function commitImport(
 
     let created = 0;
     let skipped = 0;
+    let memberships = 0;
+
+    /**
+     * Plans resolved once per call, not once per row.
+     *
+     * Four hundred rows naming five plans would otherwise be four hundred
+     * lookups to a database in Singapore — and worse, two rows naming the
+     * same new plan in the same batch would each create it.
+     */
+    const planCache = new Map<
+      string,
+      { planId: string; planName: string; graceDays: number; created: boolean }
+    >();
+
+    // One clock for the whole batch: a membership imported at midnight
+     
+    // must not be live in one row and expired in the next.
+    const asOf = today();
 
     /**
      * Stop on the clock, not just on the row count.
@@ -843,14 +1089,74 @@ export async function commitImport(
           emergencyContactPhone: parsed.emergencyContactPhone ?? null,
           occupation: parsed.occupation ?? null,
           notes: parsed.notes ?? null,
-          // Imported members start inactive: the file says who they are,
-          // not what they have paid for. A membership is sold afterwards,
-          // which is also what makes the dashboard's numbers honest on day
-          // one rather than showing four hundred active members who are not.
+          // Inactive until a membership says otherwise. Where the file
+          // carries one it is created immediately below and this becomes
+          // ACTIVE; where it does not, the file said who they are and not
+          // what they paid for, and the dashboard stays honest rather than
+          // showing four hundred active members who are not.
           status: 'INACTIVE',
         },
         select: { id: true },
       });
+
+      // --- the membership the row already holds --------------------------
+      if (parsed.membership && maySell) {
+        const membership = parsed.membership;
+        const start = startOfDay(membership.startDate);
+        const end = startOfDay(membership.endDate);
+
+        const cached = planCache.get(membership.planName.toLowerCase());
+        const plan =
+          cached ??
+          (await resolveImportPlan(tx, {
+            organizationId: ctx.organizationId,
+            userId: ctx.userId,
+            label: membership.planName,
+            shape: parsePlanLabel(membership.planName) ?? planShapeFromDates(start, end),
+            pricePaise: membership.totalPaise,
+          }));
+        planCache.set(membership.planName.toLowerCase(), plan);
+
+        const result = await createImportedMembership(tx, {
+          organizationId: ctx.organizationId,
+          userId: ctx.userId,
+          memberId: member.id,
+          branchId,
+          planId: plan.planId,
+          planName: plan.planName,
+          startDate: start,
+          endDate: end,
+          totalPaise: membership.totalPaise,
+          paidPaise: membership.paidPaise,
+          graceDays: plan.graceDays,
+          asOf,
+        });
+
+        await tx.member.update({
+          where: { id: member.id },
+          data: {
+            activeSubscriptionId: result.status === 'ACTIVE' ? result.subscriptionId : null,
+            membershipExpiresAt: end,
+            status: result.status === 'ACTIVE' ? 'ACTIVE' : 'INACTIVE',
+            outstandingAmount: toRupees(result.duePaise),
+          },
+        });
+
+        await tx.memberTimelineEntry.create({
+          data: {
+            organizationId: ctx.organizationId,
+            memberId: member.id,
+            entryType: 'MEMBERSHIP_STARTED',
+            title: `${plan.planName} — imported`,
+            body: `${membership.startDate} to ${membership.endDate}`,
+            sourceType: 'Subscription',
+            sourceId: result.subscriptionId,
+            actorUserId: ctx.userId,
+          },
+        });
+
+        memberships += 1;
+      }
 
       await tx.memberImportRow.update({
         where: { id: row.id },
@@ -869,6 +1175,7 @@ export async function commitImport(
     const totals = {
       createdCount: record.createdCount + created,
       skippedCount: record.skippedCount + skipped,
+      membershipCount: record.membershipCount + memberships,
     };
     const done = remaining === 0;
 
@@ -888,7 +1195,11 @@ export async function commitImport(
         action: 'members.imported',
         entityType: 'MemberImport',
         entityId: record.id,
-        summary: `Imported ${totals.createdCount} members, skipped ${totals.skippedCount}`,
+        summary:
+          `Imported ${totals.createdCount} members, skipped ${totals.skippedCount}` +
+          (totals.membershipCount > 0
+            ? `, with ${totals.membershipCount} memberships`
+            : ''),
         ipAddress: meta.ipAddress,
       });
     }
@@ -897,6 +1208,7 @@ export async function commitImport(
       importId: record.id,
       status: done ? 'COMPLETED' : 'COMMITTING',
       created: totals.createdCount,
+      membershipsCreated: totals.membershipCount,
       skipped: totals.skippedCount,
       remaining,
       hasMore: !done,
