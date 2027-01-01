@@ -75,6 +75,7 @@ export const PERMISSIONS: PermissionDefinition[] = [
   p('members.member.create', 'Register members'),
   p('members.member.update', 'Edit members'),
   p('members.member.delete', 'Remove members'),
+  p('members.member.purge', 'Replace the whole member list'),
   p('members.member.export', 'Export members'),
   p('members.import.create', 'Bulk import members'),
   p('members.medical.read', 'View medical declarations', true),
