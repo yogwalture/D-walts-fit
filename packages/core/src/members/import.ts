@@ -877,7 +877,32 @@ export interface CommitResult {
  * keeps calling while `hasMore` is true, so a smaller budget only means
  * more requests, never a lost row.
  */
-const COMMIT_BUDGET_MS = 20_000;
+const COMMIT_BUDGET_MS = 25_000;
+
+/**
+ * How long the transaction around one commit call may live.
+ *
+ * This has to be comfortably longer than the work budget above, and it was
+ * not: the budget was twenty seconds inside `withTenant`'s default fifteen,
+ * so any batch that used its full budget was killed by Prisma partway
+ * through with "Transaction not found" and rolled back whole.
+ *
+ * That went unnoticed while a row was three statements and a batch finished
+ * long before either limit. A row that also creates a membership, an
+ * invoice, a receipt and a payment is nearer ten, so the budget started
+ * being reached — and a latent mismatch became a commit that could never
+ * succeed on a real gym's file.
+ *
+ * Kept at more than twice the budget so that one slow row at the deadline
+ * cannot overrun it, and well inside the host's 120-second request limit.
+ */
+const COMMIT_TRANSACTION_MS = 60_000;
+
+/** Tested, so the two can never drift apart again. */
+export const COMMIT_LIMITS = {
+  budgetMs: COMMIT_BUDGET_MS,
+  transactionMs: COMMIT_TRANSACTION_MS,
+};
 
 export async function commitImport(
   ctx: ImportContext,
@@ -894,7 +919,17 @@ export async function commitImport(
   requirePermission(permissions, 'members.member.create');
   const maySell = can(permissions, 'memberships.subscription.create');
 
-  const batchSize = Math.min(Math.max(input.batchSize ?? 200, 1), 500);
+  /**
+   * Fewer rows per call than the old default of 200.
+   *
+   * A row that brings a membership with it is about ten round trips to the
+   * database rather than three, so two hundred of them cannot finish inside
+   * one transaction however long the limit is. The deadline below is the
+   * real control; this only keeps the upper end sane. The wizard calls
+   * again while `hasMore` is true, so a smaller batch costs another request
+   * and never a lost row.
+   */
+  const batchSize = Math.min(Math.max(input.batchSize ?? 50, 1), 500);
   const skip = new Set(input.skipRows ?? []);
 
   return withTenant(ctx, async (tx) => {
@@ -1213,7 +1248,7 @@ export async function commitImport(
       remaining,
       hasMore: !done,
     };
-  });
+  }, { timeoutMs: COMMIT_TRANSACTION_MS, maxWaitMs: 10_000 });
 }
 
 /** The rows that need a human to look at them, for the fix-it list. */
