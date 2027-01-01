@@ -102,6 +102,81 @@
     @apply rounded-card border border-line bg-surface shadow-card;
   }
 
+  /*
+   * Movement, kept to what a browser can do on the compositor.
+   *
+   * Every rule below animates `transform` or `opacity` and nothing else.
+   * Those two are the only properties a browser can move without laying
+   * the page out again or repainting it, so they run on the GPU at sixty
+   * frames even on a five-year-old Android while the main thread is busy
+   * parsing the next screen. Animating height, top, box-shadow or colour
+   * would look identical in a screenshot and drop frames on the device
+   * this is actually used on — a counter phone in a gym.
+   *
+   * The reduced-motion rule above switches all of it off for anyone who
+   * has asked their phone for that, which is not a nicety: motion makes
+   * some people ill.
+   */
+
+  /* Cards arriving: a short rise and fade, staggered down the screen. */
+  .rise {
+    animation: rise 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  }
+
+  /*
+   * Depth you can feel rather than see.
+   *
+   * A tile lifts a hair under the pointer and presses back in under a
+   * finger. Two pixels and a shadow is the whole effect; anything more
+   * reads as a toy, and on a dashboard somebody uses forty times a day a
+   * toy gets old by Wednesday.
+   */
+  .lift {
+    @apply transition-transform duration-200 ease-out;
+    will-change: transform;
+  }
+
+  @media (hover: hover) {
+    .lift:hover {
+      transform: translateY(-2px);
+    }
+  }
+
+  .lift:active {
+    transform: translateY(1px) scale(0.995);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/*
+ * The trend line drawing itself in, once, on first paint.
+ *
+ * In fractions of the path, not pixels: the line carries pathLength="1",
+ * so one unit is the whole line however long it happens to be.
+ */
+@keyframes draw {
+  from {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@layer components {
+
   .label {
     @apply block text-sm font-medium text-ink-muted;
   }

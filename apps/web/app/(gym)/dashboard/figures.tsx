@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { TapDim } from '@/components/tap-feedback';
+import { NavIcon } from '@/components/nav-icons';
 
 /**
  * The headline figures.
@@ -36,6 +37,18 @@ export interface Figure {
   note?: string;
   tone?: 'default' | 'good' | 'warn';
   size?: 'lead' | 'normal';
+  /** The nav icon that belongs to this figure's screen. */
+  icon?: string;
+  /**
+   * What span the number covers — "Today", "Live", "All time", "1-7 days".
+   *
+   * A chip rather than a sentence. The period was only ever in the note
+   * underneath, so four tiles reading 0, 0, 0, 0 gave no clue which was
+   * today's and which was for the year, and the eye had to read a line of
+   * small grey text per tile to find out. The span is the first thing you
+   * need and the shortest thing to say, so it goes at the top in colour.
+   */
+  scope?: string;
 }
 
 export function Figures({
@@ -128,12 +141,46 @@ function FigureTile({ figure }: { figure: Figure }) {
   const blank = figure.value === '—';
 
   return (
-    <div className="group relative rounded-card border border-line bg-surface transition-colors hover:border-ink-subtle">
+    <div className="lift group relative rounded-card border border-line bg-surface hover:border-ink-subtle hover:shadow-raised">
       <Link
         href={figure.href}
         className="flex min-h-[7rem] flex-col p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
         <TapDim stack>
+          {(figure.icon || figure.scope) && (
+            <div className="mb-2 flex items-center justify-between gap-2">
+              {figure.icon ? (
+                <span
+                  aria-hidden
+                  className={`flex h-7 w-7 items-center justify-center rounded-control ${
+                    figure.tone === 'good'
+                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                      : figure.tone === 'warn'
+                        ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                        : 'bg-surface-muted text-ink-muted'
+                  }`}
+                >
+                  <NavIcon name={figure.icon} />
+                </span>
+              ) : (
+                <span />
+              )}
+              {figure.scope && (
+                <span
+                  className={`max-w-[8rem] truncate rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
+                    figure.tone === 'good'
+                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
+                      : figure.tone === 'warn'
+                        ? 'bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                        : 'bg-surface-muted text-ink-muted'
+                  }`}
+                >
+                  {figure.scope}
+                </span>
+              )}
+            </div>
+          )}
+
           <dt className="flex items-center justify-between gap-2 text-sm font-medium text-ink-muted">
             {figure.label}
             <svg
@@ -146,7 +193,7 @@ function FigureTile({ figure }: { figure: Figure }) {
           </dt>
 
           <dd
-            className={`mt-3 leading-none tracking-tight tabular-nums ${valueSize(
+            className={`mt-2 leading-none tracking-tight tabular-nums ${valueSize(
               figure.value,
               lead,
             )} ${

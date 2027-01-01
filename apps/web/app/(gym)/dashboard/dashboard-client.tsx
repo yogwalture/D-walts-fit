@@ -90,6 +90,7 @@ export function DashboardClient({
   canSeeMoney,
   canCollect,
   canSeeLeads,
+  canSeeInsights,
   quickActions,
   moduleSections,
   banners,
@@ -101,6 +102,7 @@ export function DashboardClient({
   canSeeMoney: boolean;
   canCollect: boolean;
   canSeeLeads: boolean;
+  canSeeInsights: boolean;
   quickActions: Array<{ href: string; icon: string; label: string; hint: string }>;
   moduleSections: ModuleSection[];
   banners: DashboardBanner[];
@@ -187,6 +189,8 @@ export function DashboardClient({
   const todayFigures: Figure[] = [
     {
       label: 'In today',
+      icon: 'checkin',
+      scope: 'Today',
       value: n(summary.attendance.today),
       href: '/attendance/today',
       change: null,
@@ -196,6 +200,8 @@ export function DashboardClient({
     },
     {
       label: 'Joined today',
+      icon: 'members',
+      scope: 'Today',
       value: n(summary.members.joinedToday),
       href: '/members',
       change: null,
@@ -204,6 +210,8 @@ export function DashboardClient({
     },
     {
       label: 'Renewed today',
+      icon: 'subscriptions',
+      scope: 'Today',
       value: n(summary.retention.renewedToday),
       href: '/memberships/subscriptions',
       change: null,
@@ -214,6 +222,8 @@ export function DashboardClient({
       ? [
           {
             label: 'Collected today',
+      icon: 'payments',
+      scope: 'Today',
             value: rupees(summary.money.collectedToday),
             href: '/finance/payments',
             change: null,
@@ -237,6 +247,8 @@ export function DashboardClient({
   const reachFigures: Figure[] = [
     {
       label: 'Birthdays',
+      icon: 'members',
+      scope: 'Today',
       value: n(summary.members.birthdaysToday),
       href: '/members?filter=birthday',
       change: null,
@@ -246,6 +258,8 @@ export function DashboardClient({
     },
     {
       label: 'Anniversaries',
+      icon: 'members',
+      scope: 'Today',
       value: n(summary.members.anniversariesToday),
       href: '/members?filter=anniversary',
       change: null,
@@ -254,6 +268,8 @@ export function DashboardClient({
     },
     {
       label: 'Follow-ups',
+      icon: 'enquiries',
+      scope: 'Today',
       value: n(summary.leads.followUpsToday),
       href: '/crm/leads?filter=today',
       change: null,
@@ -263,6 +279,8 @@ export function DashboardClient({
     },
     {
       label: 'Just lapsed',
+      icon: 'subscriptions',
+      scope: '7 days',
       value: n(summary.members.expiredLast7Days),
       href: '/members?filter=lapsed',
       change: null,
@@ -275,6 +293,8 @@ export function DashboardClient({
       // enquiries were open at all, which is the figure that says whether
       // there is anything to follow up on next week.
       label: 'Open enquiries',
+      icon: 'enquiries',
+      scope: 'Open',
       value: n(summary.leads.open),
       href: '/crm/leads?filter=open',
       change: null,
@@ -283,6 +303,8 @@ export function DashboardClient({
     },
     {
       label: 'Owed by',
+      icon: 'invoices',
+      scope: 'Due',
       value: n(summary.members.owing),
       href: '/members?filter=unpaid',
       change: null,
@@ -296,6 +318,8 @@ export function DashboardClient({
   const figures: Figure[] = [
     {
       label: 'Active members',
+      icon: 'members',
+      scope: 'Live',
       value: n(summary.members.active),
       href: '/members?filter=active',
       change: null,
@@ -308,6 +332,8 @@ export function DashboardClient({
     },
     {
       label: 'On the books',
+      icon: 'members',
+      scope: 'Total',
       value: n(summary.members.total),
       href: '/members',
       change: null,
@@ -316,6 +342,8 @@ export function DashboardClient({
     },
     {
       label: 'Lapsed',
+      icon: 'subscriptions',
+      scope: 'Expired',
       value: n(summary.members.expired),
       href: '/members?filter=expired',
       change: null,
@@ -329,6 +357,8 @@ export function DashboardClient({
     },
     {
       label: 'Expiring',
+      icon: 'subscriptions',
+      scope: '1-7 days',
       value: n(summary.members.expiringIn7Days),
       href: '/members?filter=expiring',
       change: null,
@@ -338,6 +368,8 @@ export function DashboardClient({
     },
     {
       label: 'On trial',
+      icon: 'plans',
+      scope: 'Demo',
       value: n(summary.memberships.demosActive),
       href: '/members?filter=demo',
       change: null,
@@ -346,6 +378,8 @@ export function DashboardClient({
     },
     {
       label: 'Visits',
+      icon: 'attendance',
+      scope: summary.range.label,
       value: n(summary.attendance.inRange),
       href: `/reports?${period}`,
       change: change(summary.attendance.inRange, summary.previous.attendance),
@@ -357,6 +391,8 @@ export function DashboardClient({
     ? [
         {
           label: 'Collected',
+      icon: 'payments',
+      scope: summary.range.label,
           value: rupees(summary.money.collectedInRange),
           href: `/finance/payments?${period}`,
           size: 'lead',
@@ -369,6 +405,8 @@ export function DashboardClient({
         },
         {
           label: 'Expenses',
+      icon: 'expenses',
+      scope: summary.range.label,
           value: rupees(summary.money.expensesInRange),
           href: '/finance/expenses',
           change: change(Number(summary.money.expensesInRange), Number(summary.previous.expenses)),
@@ -377,6 +415,8 @@ export function DashboardClient({
         },
         {
           label: 'Net',
+      icon: 'reports',
+      scope: summary.range.label,
           value: rupees(summary.money.netInRange),
           href: `/reports?${period}`,
           change: null,
@@ -386,6 +426,8 @@ export function DashboardClient({
         },
         {
           label: 'Renewal rate',
+      icon: 'subscriptions',
+      scope: summary.range.label,
           value:
             summary.retention.dueInRange === 0 ? '—' : `${summary.retention.renewalRate}%`,
           href: '/memberships/subscriptions?expiring=1',
@@ -452,6 +494,8 @@ export function DashboardClient({
     ? [
         {
           label: 'Total collected',
+      icon: 'payments',
+      scope: 'All time',
           value: rupees(summary.money.collectedEver),
           href: '/finance/payments',
           change: null,
@@ -461,6 +505,8 @@ export function DashboardClient({
         },
         {
           label: 'Total spent',
+      icon: 'expenses',
+      scope: 'All time',
           value: rupees(summary.money.expensesEver),
           href: '/finance/expenses',
           change: null,
@@ -470,6 +516,8 @@ export function DashboardClient({
         },
         {
           label: 'Balance',
+      icon: 'reports',
+      scope: 'All time',
           value: rupees(summary.money.balance),
           href: `/reports?${period}`,
           change: null,
@@ -607,6 +655,34 @@ export function DashboardClient({
         </label>
       </header>
 
+      {/*
+        Two views of the same gym, one tap apart.
+ 
+        Insights already existed as its own screen and nothing on the
+        dashboard pointed at it, so it may as well not have. A pair of tabs
+        says there are two views and which one you are on — the dashboard
+        answers "what is happening today", insights answers "what is
+        happening over months", and an owner moves between them constantly.
+      */}
+      {canSeeInsights && (
+        <nav aria-label="Dashboard views" className="order-2 lg:order-1">
+          <div className="inline-flex w-full rounded-control border border-line bg-surface p-0.5 sm:w-auto">
+            <span
+              aria-current="page"
+              className="flex-1 rounded-[6px] bg-ink px-4 py-2 text-center text-sm font-medium text-surface sm:flex-none"
+            >
+              Dashboard
+            </span>
+            <Link
+              href="/insights"
+              className="lift flex-1 rounded-[6px] px-4 py-2 text-center text-sm font-medium text-ink-muted hover:bg-surface-muted hover:text-ink sm:flex-none"
+            >
+              Insights
+            </Link>
+          </div>
+        </nav>
+      )}
+
       <PhoneHero stats={heroStats} />
 
       <BannerStrip banners={banners} />
@@ -651,23 +727,23 @@ export function DashboardClient({
         </section>
       )}
 
-      <div className="order-7 lg:order-3">
+      <div className="rise order-7 lg:order-3" style={{ animationDelay: '120ms' }}>
         <Section title="Today" href="/attendance/today" />
         <Figures figures={todayFigures} busy={busy} />
       </div>
 
-      <div className="order-4 lg:order-4">
+      <div className="rise order-4 lg:order-4" style={{ animationDelay: '60ms' }}>
         <Section title="Needs you today" />
         <NeedsYou items={items} />
       </div>
 
-      <div className="order-8 lg:order-7">
+      <div className="rise order-8 lg:order-7" style={{ animationDelay: '160ms' }}>
         <Section title="Members" href="/members" />
         <Figures figures={figures} busy={busy} columns={3} />
       </div>
 
       {canSeeMoney && (
-        <div className="order-9 lg:order-8">
+        <div className="rise order-9 lg:order-8" style={{ animationDelay: '200ms' }}>
           <Section title="Money" href={`/reports?${period}`} />
           <Figures figures={moneyFigures} busy={busy} />
 
@@ -685,7 +761,7 @@ export function DashboardClient({
               <li key={action.href}>
                 <Link
                   href={action.href}
-                  className="flex h-full flex-col items-center gap-1.5 rounded-card border border-line bg-surface px-2 py-3 text-center transition-all hover:-translate-y-0.5 hover:border-accent hover:shadow-card active:border-accent active:bg-canvas sm:min-h-[4.5rem] sm:flex-row sm:gap-3 sm:px-4 sm:py-3.5 sm:text-left"
+                  className="lift flex h-full flex-col items-center gap-1.5 rounded-card border border-line bg-surface px-2 py-3 text-center hover:border-accent hover:shadow-raised active:border-accent sm:min-h-[4.5rem] sm:flex-row sm:gap-3 sm:px-4 sm:py-3.5 sm:text-left"
                 >
                   {/* The same square the module tiles use, so the row reads
                       as part of the same screen rather than four leftover
@@ -762,7 +838,7 @@ export function DashboardClient({
         </div>
       </div>
 
-      <div className="order-6 card p-5 lg:order-10">
+      <div className="rise card order-6 p-5 lg:order-10" style={{ animationDelay: '100ms' }}>
         <TrendChart
           revenue={charts.revenue}
           attendance={charts.attendance}
@@ -776,11 +852,11 @@ export function DashboardClient({
         progressively narrower questions: is the gym growing, who is on
         what, and where the money came from.
       */}
-      <div className="order-5 lg:order-11">
+      <div className="rise order-5 lg:order-11" style={{ animationDelay: '80ms' }}>
         <GrowthChart joins={charts.joins} expiries={charts.expiries} />
       </div>
 
-      <div className="order-10 lg:order-12">
+      <div className="rise order-10 lg:order-12" style={{ animationDelay: '140ms' }}>
         <MixCharts
           planMix={charts.planMix}
           collectionByMethod={charts.collectionByMethod}
