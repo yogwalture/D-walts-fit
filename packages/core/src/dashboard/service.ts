@@ -619,6 +619,8 @@ export async function getCharts(
   revenue: SeriesPoint[];
   attendance: SeriesPoint[];
   joins: SeriesPoint[];
+  /** Memberships that ran out that month — joins mean nothing without them. */
+  expiries: SeriesPoint[];
   planMix: Array<{ label: string; value: number }>;
   collectionByMethod: Array<{ label: string; value: number }>;
 }> {
@@ -629,7 +631,13 @@ export async function getCharts(
   return withTenant(ctx, async (tx) => {
     const [series, mix] = await Promise.all([
       tx.$queryRaw<
-        Array<{ period: string; revenue: number; attendance: number; joins: number }>
+        Array<{
+          period: string;
+          revenue: number;
+          attendance: number;
+          joins: number;
+          expiries: number;
+        }>
       >`
         WITH months AS (
           SELECT to_char(d, 'YYYY-MM') AS period, d::date AS start
@@ -650,7 +658,25 @@ export async function getCharts(
                (SELECT COUNT(*)::float8
                   FROM members mem
                  WHERE mem."deletedAt" IS NULL
-                   AND date_trunc('month', mem."joiningDate") = m.start) AS joins
+                   AND date_trunc('month', mem."joiningDate") = m.start) AS joins,
+               /*
+                * Memberships that ended that month.
+                *
+                * In the same CTE rather than its own statement: a fifth
+                * scalar subquery costs one index scan, a fifth query costs
+                * another round trip to Singapore on a page the owner opens
+                * every morning.
+                *
+                * Counted by end date whatever the membership's status is
+                * now, because "ran out in August" stays true after it is
+                * renewed, cancelled or expired — and a churn chart that
+                * quietly drops the renewals would flatter the gym.
+                */
+               (SELECT COUNT(*)::float8
+                  FROM subscriptions sub
+                 WHERE sub."deletedAt" IS NULL
+                   AND sub."isDemo" = false
+                   AND date_trunc('month', sub."endDate") = m.start) AS expiries
           FROM months m
          ORDER BY m.period`,
 
@@ -684,6 +710,7 @@ export async function getCharts(
       revenue: series.map((row) => ({ period: row.period, value: Number(row.revenue) })),
       attendance: series.map((row) => ({ period: row.period, value: Number(row.attendance) })),
       joins: series.map((row) => ({ period: row.period, value: Number(row.joins) })),
+      expiries: series.map((row) => ({ period: row.period, value: Number(row.expiries) })),
       planMix: pick('plan'),
       collectionByMethod: pick('method'),
     };
