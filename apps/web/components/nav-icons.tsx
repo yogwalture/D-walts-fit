@@ -21,6 +21,48 @@ import type { ReactNode } from 'react';
  * orders or stock depending on who is looking.
  */
 export const NAV_ICONS: Record<string, ReactNode> = {
+  /**
+   * The five below belong to the bottom bar and the member app.
+   *
+   * They were missing for a while and the fallback is a plain dot, so the
+   * bar a receptionist uses all day showed four identical circles. A bar
+   * navigated by shape is worse than useless when every shape is the same.
+   */
+  home: (
+    <>
+      <path d="m3.2 10.6 8.8-7 8.8 7" />
+      <path d="M5.4 9v10.5a1.2 1.2 0 0 0 1.2 1.2h10.8a1.2 1.2 0 0 0 1.2-1.2V9" />
+      <path d="M9.8 20.7v-6h4.4v6" />
+    </>
+  ),
+  checkin: (
+    <>
+      <path d="M14 3.4h4.4a1.8 1.8 0 0 1 1.8 1.8v13.6a1.8 1.8 0 0 1-1.8 1.8H14" />
+      <path d="M3.8 12h10.4" />
+      <path d="m10.6 8.4 3.6 3.6-3.6 3.6" />
+    </>
+  ),
+  money: (
+    <>
+      <rect x="2.6" y="5.6" width="18.8" height="12.8" rx="2.2" />
+      <circle cx="12" cy="12" r="2.6" />
+      <path d="M6 9.4v5.2M18 9.4v5.2" />
+    </>
+  ),
+  visits: (
+    <>
+      <circle cx="12" cy="12" r="8.6" />
+      <path d="M12 7.2V12l3.2 1.9" />
+    </>
+  ),
+  workout: (
+    <>
+      <path d="M3 9.6v4.8M21 9.6v4.8" />
+      <rect x="5.6" y="7.8" width="3" height="8.4" rx="1.1" />
+      <rect x="15.4" y="7.8" width="3" height="8.4" rx="1.1" />
+      <path d="M8.6 12h6.8" />
+    </>
+  ),
   dashboard: (
     <>
       <rect x="3" y="3" width="7.5" height="7.5" rx="1.6" />
