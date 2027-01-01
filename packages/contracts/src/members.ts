@@ -185,3 +185,19 @@ export const staffProfileInput = z.object({
     .optional(),
   panMasked: z.string().trim().max(20).nullable().optional(),
 });
+
+/**
+ * Replacing the whole member list.
+ *
+ * The confirmation is the gym's own name, typed. A boolean would be set by
+ * the same click that submits the form, which is the reflex this screen
+ * exists to interrupt. The service checks it against the real name; this
+ * only insists something was typed.
+ */
+export const replaceMemberListInput = z.object({
+  confirmName: z
+    .string()
+    .trim()
+    .min(1, "Type the gym's name to confirm")
+    .max(200),
+});

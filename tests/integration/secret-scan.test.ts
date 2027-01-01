@@ -212,11 +212,25 @@ describe('this repository', () => {
    * readable with `git show`, and a pushed key is compromised whatever the
    * current tree says.
    */
-  it('and none in anything it ever tracked', () => {
-    const output = execFileSync('node', [scanner, '--history'], {
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    expect(output).toContain('No secrets found');
-  });
+  /*
+   * Given its own timeout, well above the suite's 30 seconds.
+   *
+   * This walks every blob the repository has ever held, which takes about
+   * half a minute on a warm machine and longer on a cold one -- so it was
+   * failing on the timeout while the scan itself reported no secrets. A
+   * security check that cries wolf on slow hardware is a check people start
+   * ignoring. The bound is still there, two minutes of it, so a scan that
+   * becomes genuinely pathological is still caught.
+   */
+  it(
+    'and none in anything it ever tracked',
+    () => {
+      const output = execFileSync('node', [scanner, '--history'], {
+        encoding: 'utf8',
+        maxBuffer: 64 * 1024 * 1024,
+      });
+      expect(output).toContain('No secrets found');
+    },
+    120_000,
+  );
 });
